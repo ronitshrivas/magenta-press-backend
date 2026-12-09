@@ -1,0 +1,74 @@
+@host = https://localhost:7258
+
+### Health
+GET {{host}}/health
+
+### Register a customer
+# @name register
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "shopper@example.com", "password": "Password123", "displayName": "Test Shopper" }
+
+### Login (admin)
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "admin@magentapress.local", "password": "ChangeMe!2026" }
+
+### Capture the token from the login response, then set it here:
+@token = {{login.response.body.accessToken}}
+
+### Current user
+GET {{host}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### List books (search / filter / sort / paginate)
+GET {{host}}/api/books?q=journey&language=Punjabi&sort=price-asc&page=1&pageSize=12
+
+### Featured books
+GET {{host}}/api/books/featured
+
+### Categories
+GET {{host}}/api/categories
+
+### Add to cart
+POST {{host}}/api/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "bookId": "8305", "quantity": 2 }
+
+### View cart
+GET {{host}}/api/cart
+Authorization: Bearer {{token}}
+
+### Checkout quote
+GET {{host}}/api/checkout/quote?pincode=560001
+Authorization: Bearer {{token}}
+
+### Checkout (inline address)
+POST {{host}}/api/checkout
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "address": {
+    "fullName": "Test Shopper", "phone": "9999999999",
+    "line1": "1 MG Road", "city": "Bengaluru", "state": "Karnataka",
+    "pincode": "560001", "country": "India"
+  }
+}
+
+### Admin: list products
+GET {{host}}/api/admin/products
+Authorization: Bearer {{token}}
+
+### Admin: dashboard
+GET {{host}}/api/admin/dashboard
+Authorization: Bearer {{token}}
+
+### Admin: list orders
+GET {{host}}/api/admin/orders
+Authorization: Bearer {{token}}

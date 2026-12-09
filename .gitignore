@@ -1,0 +1,10 @@
+bin/
+obj/
+*.user
+.vs/
+# Local SQLite database (dev)
+*.db
+*.db-shm
+*.db-wal
+# Secrets
+appsettings.*.local.json

@@ -1,0 +1,47 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using MagentaPress.Domain.Entities;
+
+namespace MagentaPress.Data;
+
+/// <summary>
+/// The EF Core database context. Inherits from IdentityDbContext so ASP.NET Core Identity's
+/// user/role tables live alongside the domain tables. Entity shape (JSON columns, owned types,
+/// keys, indexes) is configured in Data/Configurations/*.
+/// </summary>
+public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+    // Catalogue
+    public DbSet<Book> Books => Set<Book>();
+    public DbSet<Edition> Editions => Set<Edition>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Language> Languages => Set<Language>();
+
+    // Commerce
+    public DbSet<Address> Addresses => Set<Address>();
+    public DbSet<CartItem> CartItems => Set<CartItem>();
+    public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
+    public DbSet<DownloadTicket> DownloadTickets => Set<DownloadTicket>();
+    public DbSet<InventoryLog> InventoryLogs => Set<InventoryLog>();
+
+    // Content / CMS
+    public DbSet<ContentPage> ContentPages => Set<ContentPage>();
+    public DbSet<CmsSettings> CmsSettings => Set<CmsSettings>();
+    public DbSet<ShippingSettings> ShippingSettings => Set<ShippingSettings>();
+    public DbSet<Enquiry> Enquiries => Set<Enquiry>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+        // Apply every IEntityTypeConfiguration in this assembly.
+        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+}
