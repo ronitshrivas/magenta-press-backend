@@ -15,6 +15,12 @@ using MagentaPress.Services;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
+// Hosts like Railway provide the port via the PORT env var and terminate TLS at their
+// edge. When PORT is set, listen on plain HTTP on all interfaces at that port.
+var port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(port))
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
 // ----------------------------------------------------------------------------
 // Options binding
 // ----------------------------------------------------------------------------
@@ -27,14 +33,50 @@ builder.Services.Configure<SeedOptions>(config.GetSection(SeedOptions.SectionNam
 // ----------------------------------------------------------------------------
 // Database (SQLite for local dev, SQL Server for production) chosen by config.
 // ----------------------------------------------------------------------------
-var provider = config["Database:Provider"] ?? "Sqlite";
+// Railway (and many PaaS hosts) inject a DATABASE_URL like
+// "postgres://user:pass@host:port/dbname". When present, we use PostgreSQL automatically;
+// otherwise the Database:Provider config value chooses SQLite (local dev) or SQL Server.
+var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+var provider = !string.IsNullOrWhiteSpace(databaseUrl)
+    ? "Postgres"
+    : (config["Database:Provider"] ?? "Sqlite");
+
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
-    if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+    if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
+    {
+        // Prefer an explicit Npgsql connection string, then a DATABASE_URL, then config.
+        var pg = config.GetConnectionString("Postgres");
+        if (string.IsNullOrWhiteSpace(pg) && !string.IsNullOrWhiteSpace(databaseUrl))
+            pg = BuildNpgsqlConnectionString(databaseUrl);
+        options.UseNpgsql(pg);
+    }
+    else if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+    {
         options.UseSqlServer(config.GetConnectionString("SqlServer"));
+    }
     else
+    {
         options.UseSqlite(config.GetConnectionString("Sqlite"));
+    }
 });
+
+// Converts a "postgres://user:pass@host:port/db" URL into an Npgsql key/value connection string.
+static string BuildNpgsqlConnectionString(string url)
+{
+    var uri = new Uri(url);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var builder = new Npgsql.NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Username = Uri.UnescapeDataString(userInfo[0]),
+        Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        SslMode = Npgsql.SslMode.Prefer
+    };
+    return builder.ConnectionString;
+}
 
 // ----------------------------------------------------------------------------
 // Identity (password hashing, user store). No cookie UI — this is a token API.
@@ -188,7 +230,8 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+if (app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();

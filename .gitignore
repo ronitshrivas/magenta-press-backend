@@ -8,3 +8,7 @@ obj/
 *.db-wal
 # Secrets
 appsettings.*.local.json
+
+# Server environment file (never commit)
+.env
+.env.server

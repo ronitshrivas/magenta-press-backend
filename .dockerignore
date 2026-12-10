@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/.vs
+**/.git
+**/.gitignore
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/appsettings.*.local.json
+README.md
+MagentaPress.http

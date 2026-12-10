@@ -1,0 +1,48 @@
+# Runs on the server (36.253.137.3) at ~/magenta-press/docker-compose.yml.
+# Two containers: PostgreSQL (persistent via a named volume) and the API (pulled from GHCR).
+# Secrets (DB password, JWT key, image name) come from a .env file next to this file.
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [ internal ]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: ${API_IMAGE}            # e.g. ghcr.io/ronitshrivas/magenta-press-backend:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      PORT: 8080
+      # The app auto-selects Postgres when DATABASE_URL is present.
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Required: a long random signing key for JWTs.
+      Jwt__SigningKey: ${JWT_SIGNING_KEY}
+      # First admin created on first run.
+      Seed__AdminEmail: ${ADMIN_EMAIL}
+      Seed__AdminPassword: ${ADMIN_PASSWORD}
+      # Allow the storefront origin to call the API.
+      Cors__AllowedOrigins__0: ${CORS_ORIGIN}
+    ports:
+      - "8080:8080"              # host:container — reverse-proxy or firewall in front of this
+    networks: [ internal ]
+
+networks:
+  internal: {}
+
+volumes:
+  pgdata: {}
