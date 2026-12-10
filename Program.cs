@@ -182,13 +182,39 @@ using (var scope = app.Services.CreateScope())
 // ----------------------------------------------------------------------------
 app.UseMiddleware<ExceptionMiddleware>();
 
-if (app.Environment.IsDevelopment())
+// Honor the reverse proxy's forwarded headers (scheme, host, and the /mp path prefix)
+// so generated URLs and Swagger work correctly behind nginx.
+var forwardedOptions = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+                     | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+                     | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost
+};
+forwardedOptions.KnownNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
 
-app.UseHttpsRedirection();
+// Apply the X-Forwarded-Prefix (e.g. "/mp") to the request path base so Swagger and
+// generated links resolve under the proxy sub-path.
+app.Use((context, next) =>
+{
+    var prefix = context.Request.Headers["X-Forwarded-Prefix"].FirstOrDefault();
+    if (!string.IsNullOrEmpty(prefix))
+        context.Request.PathBase = prefix;
+    return next();
+});
+
+// Swagger is enabled in all environments. The UI reads the spec via a path relative to
+// PathBase, so it works at /swagger locally and /mp/swagger behind the proxy.
+app.UseSwagger();
+app.UseSwaggerUI(c =>
+{
+    c.SwaggerEndpoint("v1/swagger.json", "MagentaPress API v1");
+});
+
+// Only redirect to HTTPS in development; in the container TLS is terminated by nginx.
+if (app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
