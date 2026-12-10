@@ -204,12 +204,25 @@ app.Use((context, next) =>
     return next();
 });
 
-// Swagger is enabled in all environments. The UI reads the spec via a path relative to
-// PathBase, so it works at /swagger locally and /mp/swagger behind the proxy.
-app.UseSwagger();
+// Swagger is enabled in all environments. UseSwagger rewrites the OpenAPI "servers" URL
+// using the forwarded PathBase (e.g. /mp) so the spec and the UI agree behind the proxy.
+app.UseSwagger(c =>
+{
+    c.PreSerializeFilters.Add((swaggerDoc, httpReq) =>
+    {
+        var basePath = httpReq.PathBase.HasValue ? httpReq.PathBase.Value : string.Empty;
+        swaggerDoc.Servers = new List<Microsoft.OpenApi.Models.OpenApiServer>
+        {
+            new() { Url = $"{httpReq.Scheme}://{httpReq.Host.Value}{basePath}" }
+        };
+    });
+});
 app.UseSwaggerUI(c =>
 {
-    c.SwaggerEndpoint("v1/swagger.json", "MagentaPress API v1");
+    // Relative to the UI page itself (/swagger/ or /mp/swagger/), so the spec always
+    // resolves under the same prefix the UI was served from.
+    c.SwaggerEndpoint("./v1/swagger.json", "MagentaPress API v1");
+    c.RoutePrefix = "swagger";
 });
 
 // Only redirect to HTTPS in development; in the container TLS is terminated by nginx.
