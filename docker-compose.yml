@@ -39,7 +39,7 @@ services:
       # Allow the storefront origin to call the API.
       Cors__AllowedOrigins__0: ${CORS_ORIGIN}
     ports:
-      - "8080:8080"              # host:container — reverse-proxy or firewall in front of this
+      - "5005:8080"              # host:container — reverse-proxy or firewall in front of this
     networks: [ internal, webproxy ]
 
 networks:
