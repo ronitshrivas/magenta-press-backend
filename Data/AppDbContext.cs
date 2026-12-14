@@ -36,6 +36,7 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
     public DbSet<ShippingSettings> ShippingSettings => Set<ShippingSettings>();
     public DbSet<Enquiry> Enquiries => Set<Enquiry>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder builder)

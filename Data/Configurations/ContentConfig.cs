@@ -66,3 +66,21 @@ public class RefreshTokenConfig : IEntityTypeConfiguration<RefreshToken>
         e.HasIndex(t => t.TokenHash);
     }
 }
+
+public class VisitConfig : IEntityTypeConfiguration<Visit>
+{
+    public void Configure(EntityTypeBuilder<Visit> e)
+    {
+        e.ToTable("Visits");
+        e.HasKey(v => v.Id);
+        e.Property(v => v.Path).HasMaxLength(2048);
+        e.Property(v => v.Referrer).HasMaxLength(2048);
+        e.Property(v => v.UserAgent).HasMaxLength(1024);
+        e.Property(v => v.SessionId).HasMaxLength(100);
+        e.Property(v => v.VisitorHash).HasMaxLength(64);
+        e.HasIndex(v => v.CreatedAt);
+        e.HasIndex(v => v.VisitDate);
+        e.HasIndex(v => v.Path);
+        e.HasIndex(v => v.VisitorHash);
+    }
+}
