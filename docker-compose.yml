@@ -29,6 +29,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       PORT: 8080
       ASPNETCORE_URLS: http://0.0.0.0:8080
+      Uploads__Path: /app/uploads
       # The app auto-selects Postgres when DATABASE_URL is present.
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       # Required: a long random signing key for JWTs.
@@ -40,6 +41,8 @@ services:
       Cors__AllowedOrigins__0: ${CORS_ORIGIN}
     ports:
       - "5005:8080"              # host:container — reverse-proxy or firewall in front of this
+    volumes:
+      - uploads:/app/uploads
     networks: [ internal, webproxy ]
 
 networks:
@@ -49,3 +52,4 @@ networks:
 
 volumes:
   pgdata: {}
+  uploads: {}

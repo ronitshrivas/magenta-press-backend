@@ -141,6 +141,7 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IDownloadService, DownloadService>();
 builder.Services.AddScoped<IEnquiryService, EnquiryService>();
 builder.Services.AddScoped<IVisitorService, VisitorService>();
+builder.Services.AddScoped<IUploadService, UploadService>();
 builder.Services.AddScoped<IAdminProductService, AdminProductService>();
 builder.Services.AddScoped<IAdminOrderService, AdminOrderService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
@@ -230,6 +231,18 @@ app.UseSwaggerUI(c =>
 if (app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 app.UseCors();
+
+// Serve uploaded images from the uploads folder at the public path "/uploads".
+var uploadsPath = builder.Configuration["Uploads:Path"];
+if (string.IsNullOrWhiteSpace(uploadsPath))
+    uploadsPath = System.IO.Path.Combine(app.Environment.ContentRootPath, "uploads");
+System.IO.Directory.CreateDirectory(uploadsPath);
+app.UseStaticFiles(new Microsoft.AspNetCore.Builder.StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsPath),
+    RequestPath = "/uploads"
+});
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

@@ -15,6 +15,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:7.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 
+# Folder for uploaded images (mounted to a persistent volume in production).
+RUN mkdir -p /app/uploads
+
 # The app reads PORT and listens on http://0.0.0.0:$PORT (TLS is terminated by the host/reverse proxy).
 ENV ASPNETCORE_ENVIRONMENT=Production
 ENV PORT=8080
