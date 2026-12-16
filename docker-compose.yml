@@ -37,8 +37,12 @@ services:
       # First admin created on first run.
       Seed__AdminEmail: ${ADMIN_EMAIL}
       Seed__AdminPassword: ${ADMIN_PASSWORD}
+      # Set to true for ONE deploy to force the admin password to ADMIN_PASSWORD,
+      # then set back to false. Defaults to false when unset.
+      Seed__AdminPasswordReset: ${ADMIN_PASSWORD_RESET:-false}
       # Allow the storefront origin to call the API.
       Cors__AllowedOrigins__0: ${CORS_ORIGIN}
+      Cors__AllowedOrigins__1: ${CORS_ORIGIN_2}
     ports:
       - "5005:8080"              # host:container — reverse-proxy or firewall in front of this
     volumes:

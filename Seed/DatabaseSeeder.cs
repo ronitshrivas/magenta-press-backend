@@ -43,7 +43,20 @@ public class DatabaseSeeder
 
     private async Task SeedAdminAsync(CancellationToken ct)
     {
-        if (await _users.FindByEmailAsync(_options.AdminEmail) is not null) return;
+        var existing = await _users.FindByEmailAsync(_options.AdminEmail);
+        if (existing is not null)
+        {
+            if (_options.AdminPasswordReset)
+            {
+                var token = await _users.GeneratePasswordResetTokenAsync(existing);
+                var reset = await _users.ResetPasswordAsync(existing, token, _options.AdminPassword);
+                if (reset.Succeeded)
+                    _logger.LogWarning("Reset password for existing admin {Email} (AdminPasswordReset=true)", _options.AdminEmail);
+                else
+                    _logger.LogWarning("Could not reset admin password: {Errors}", string.Join("; ", reset.Errors.Select(e => e.Description)));
+            }
+            return;
+        }
         var admin = new AppUser
         {
             UserName = _options.AdminEmail,
