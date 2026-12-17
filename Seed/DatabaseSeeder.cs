@@ -161,7 +161,8 @@ public class DatabaseSeeder
                 Type = ParseEnum(p.Type, ProductType.PhysicalBook), CategoryId = p.Category,
                 CategoryPath = p.CategoryPath, Collection = p.Collection, Series = p.Series,
                 SeriesCode = p.SeriesCode, Language = p.Language, Currency = p.Currency, Price = p.Price,
-                PriceMinor = p.PriceMinor, Mrp = p.Mrp, Sku = p.Sku, ProductCode = p.ProductCode,
+                PriceMinor = p.PriceMinor, PriceUsd = p.PriceUsd, PriceMinorUsd = p.PriceMinorUsd,
+                Mrp = p.Mrp, Sku = p.Sku, ProductCode = p.ProductCode,
                 Availability = ParseEnum(p.Availability, Availability.Available), Stock = p.Stock,
                 TrackInventory = p.TrackInventory, ShippingNote = p.ShippingNote, SourceImages = p.SourceImages,
                 Image = p.Image, Images = p.Images, Status = ParseEnum(p.Status, ProductStatus.Published),
@@ -197,7 +198,7 @@ public class DatabaseSeeder
             Author = "Sri M", Publisher = "MagentaPress", Type = "physical_book", Category = "books",
             CategoryPath = new() { "Shop", "Books", "Latest Books" }, Collection = "Sri-M",
             Series = "The Journey Continues", SeriesCode = "TJCP", Language = "Punjabi", Price = 390,
-            PriceMinor = 39000, Mrp = 390, Sku = "58381", ProductCode = "LBFBYW4A2D",
+            PriceMinor = 39000, PriceUsd = 5.00m, PriceMinorUsd = 500, Mrp = 390, Sku = "58381", ProductCode = "LBFBYW4A2D",
             Availability = "available", Status = "published", Featured = true, Image = "/images/placeholder.jpg"
         },
         new ImportProduct
@@ -206,7 +207,7 @@ public class DatabaseSeeder
             ShortDescription = "A yogi's autobiography", Description = "The author's account of his spiritual journey.",
             Author = "Sri M", Publisher = "MagentaPress", Type = "physical_book", Category = "books",
             CategoryPath = new() { "Shop", "Books" }, Collection = "Sri-M", Series = "Apprenticed",
-            SeriesCode = "AHM", Language = "English", Price = 450, PriceMinor = 45000, Mrp = 499,
+            SeriesCode = "AHM", Language = "English", Price = 450, PriceMinor = 45000, PriceUsd = 6.00m, PriceMinorUsd = 600, Mrp = 499,
             Sku = "58382", Availability = "available", Status = "published", Featured = true,
             TrackInventory = true, Stock = 120, Image = "/images/placeholder.jpg"
         },
@@ -216,7 +217,7 @@ public class DatabaseSeeder
             ShortDescription = "A short digital companion", Description = "A downloadable PDF companion.",
             Author = "Sri M", Publisher = "MagentaPress", Type = "ebook", Category = "digital-downloads",
             CategoryPath = new() { "Shop", "Digital Downloads" }, Language = "English", Price = 150,
-            PriceMinor = 15000, Sku = "58383", Availability = "available", Status = "published",
+            PriceMinor = 15000, PriceUsd = 2.00m, PriceMinorUsd = 200, Sku = "58383", Availability = "available", Status = "published",
             Image = "/images/placeholder.jpg"
         }
     };

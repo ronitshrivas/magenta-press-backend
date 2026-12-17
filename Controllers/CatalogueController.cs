@@ -20,13 +20,13 @@ public class CatalogueController : ControllerBase
 
     /// <summary>Featured products for the homepage.</summary>
     [HttpGet("books/featured")]
-    public async Task<ActionResult<IReadOnlyList<BookSummaryDto>>> Featured([FromQuery] int limit = 8, CancellationToken ct = default)
-        => Ok(await _catalogue.FeaturedAsync(limit, ct));
+    public async Task<ActionResult<IReadOnlyList<BookSummaryDto>>> Featured([FromQuery] int limit = 8, [FromQuery] string? currency = null, CancellationToken ct = default)
+        => Ok(await _catalogue.FeaturedAsync(limit, currency, ct));
 
     /// <summary>Product detail by public slug.</summary>
     [HttpGet("books/{slug}")]
-    public async Task<ActionResult<BookDetailDto>> BySlug(string slug, CancellationToken ct)
-        => Ok(await _catalogue.GetBySlugAsync(slug, ct));
+    public async Task<ActionResult<BookDetailDto>> BySlug(string slug, [FromQuery] string? currency, CancellationToken ct)
+        => Ok(await _catalogue.GetBySlugAsync(slug, currency, ct));
 
     /// <summary>All published categories, ordered.</summary>
     [HttpGet("categories")]

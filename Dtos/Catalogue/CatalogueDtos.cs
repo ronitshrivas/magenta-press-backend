@@ -15,6 +15,7 @@ public class BookSummaryDto
     public decimal Price { get; set; }
     public int PriceMinor { get; set; }
     public string Currency { get; set; } = "INR";
+    public string CurrencySymbol { get; set; } = "₹"; // ₹ for INR, $ for USD
     public Availability Availability { get; set; }
     public int? Stock { get; set; }
     public bool TrackInventory { get; set; }
@@ -78,6 +79,7 @@ public class CatalogueQuery
     public string? Availability { get; set; }
     public int? MaxPriceMinor { get; set; }
     public string? Sort { get; set; } // popular | newest | price-asc | price-desc
+    public string? Currency { get; set; } // "INR" (default) | "USD"
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 24;
 }

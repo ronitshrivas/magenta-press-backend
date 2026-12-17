@@ -11,8 +11,8 @@ namespace MagentaPress.Services;
 public interface ICatalogueService
 {
     Task<PagedResult<BookSummaryDto>> ListAsync(CatalogueQuery query, CancellationToken ct = default);
-    Task<BookDetailDto> GetBySlugAsync(string slug, CancellationToken ct = default);
-    Task<IReadOnlyList<BookSummaryDto>> FeaturedAsync(int limit, CancellationToken ct = default);
+    Task<BookDetailDto> GetBySlugAsync(string slug, string? currency, CancellationToken ct = default);
+    Task<IReadOnlyList<BookSummaryDto>> FeaturedAsync(int limit, string? currency, CancellationToken ct = default);
     Task<IReadOnlyList<CategoryDto>> CategoriesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<LanguageDto>> LanguagesAsync(CancellationToken ct = default);
 }
@@ -75,8 +75,10 @@ public class CatalogueService : ICatalogueService
         };
 
         var total = await q.CountAsync(ct);
-        var items = await q.Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(b => ToSummary(b)).ToListAsync(ct);
+        var cur = NormalizeCurrency(query.Currency);
+        // Project raw entities, then map in memory so currency selection logic stays simple.
+        var raw = await q.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var items = raw.Select(b => ToSummary(b, cur)).ToList();
 
         return new PagedResult<BookSummaryDto>
         {
@@ -87,18 +89,21 @@ public class CatalogueService : ICatalogueService
         };
     }
 
-    public async Task<BookDetailDto> GetBySlugAsync(string slug, CancellationToken ct = default)
+    public async Task<BookDetailDto> GetBySlugAsync(string slug, string? currency, CancellationToken ct = default)
     {
         var book = await Published().Include(b => b.Editions)
             .FirstOrDefaultAsync(b => b.Slug == slug, ct)
             ?? throw AppException.NotFound("Product not found.");
-        return ToDetail(book);
+        return ToDetail(book, NormalizeCurrency(currency));
     }
 
-    public async Task<IReadOnlyList<BookSummaryDto>> FeaturedAsync(int limit, CancellationToken ct = default)
-        => await Published().Where(b => b.Featured)
-            .OrderByDescending(b => b.CreatedAt).Take(Math.Clamp(limit, 1, 50))
-            .Select(b => ToSummary(b)).ToListAsync(ct);
+    public async Task<IReadOnlyList<BookSummaryDto>> FeaturedAsync(int limit, string? currency, CancellationToken ct = default)
+    {
+        var raw = await Published().Where(b => b.Featured)
+            .OrderByDescending(b => b.CreatedAt).Take(Math.Clamp(limit, 1, 50)).ToListAsync(ct);
+        var cur = NormalizeCurrency(currency);
+        return raw.Select(b => ToSummary(b, cur)).ToList();
+    }
 
     public async Task<IReadOnlyList<CategoryDto>> CategoriesAsync(CancellationToken ct = default)
         => await _db.Categories.AsNoTracking()
@@ -116,22 +121,29 @@ public class CatalogueService : ICatalogueService
             .ToListAsync(ct);
 
     // ---- mapping ----
-    private static BookSummaryDto ToSummary(Book b) => new()
+    private static BookSummaryDto ToSummary(Book b, string currency)
     {
-        Id = b.Id, Slug = b.Slug, Title = b.Title, Author = b.Author,
-        ShortDescription = b.ShortDescription, Language = b.Language, Image = b.Image,
-        Price = b.Price, PriceMinor = b.PriceMinor, Currency = b.Currency,
-        Availability = b.Availability, Stock = b.Stock, TrackInventory = b.TrackInventory,
-        Category = b.CategoryId, Series = b.Series, Featured = b.Featured, Type = b.Type
-    };
+        var (price, priceMinor, cur, symbol) = ResolvePrice(b, currency);
+        return new()
+        {
+            Id = b.Id, Slug = b.Slug, Title = b.Title, Author = b.Author,
+            ShortDescription = b.ShortDescription, Language = b.Language, Image = b.Image,
+            Price = price, PriceMinor = priceMinor, Currency = cur, CurrencySymbol = symbol,
+            Availability = b.Availability, Stock = b.Stock, TrackInventory = b.TrackInventory,
+            Category = b.CategoryId, Series = b.Series, Featured = b.Featured, Type = b.Type
+        };
+    }
 
-    private static BookDetailDto ToDetail(Book b) => new()
+    private static BookDetailDto ToDetail(Book b, string currency)
     {
-        Id = b.Id, Slug = b.Slug, Title = b.Title, Author = b.Author,
-        ShortDescription = b.ShortDescription, Language = b.Language, Image = b.Image,
-        Price = b.Price, PriceMinor = b.PriceMinor, Currency = b.Currency,
-        Availability = b.Availability, Stock = b.Stock, TrackInventory = b.TrackInventory,
-        Category = b.CategoryId, Series = b.Series, Featured = b.Featured, Type = b.Type,
+        var (price, priceMinor, cur, symbol) = ResolvePrice(b, currency);
+        return new()
+        {
+            Id = b.Id, Slug = b.Slug, Title = b.Title, Author = b.Author,
+            ShortDescription = b.ShortDescription, Language = b.Language, Image = b.Image,
+            Price = price, PriceMinor = priceMinor, Currency = cur, CurrencySymbol = symbol,
+            Availability = b.Availability, Stock = b.Stock, TrackInventory = b.TrackInventory,
+            Category = b.CategoryId, Series = b.Series, Featured = b.Featured, Type = b.Type,
         Description = b.Description, Publisher = b.Publisher, Isbn10 = b.Isbn10, Isbn13 = b.Isbn13,
         Edition = b.Edition, Pages = b.Pages, Binding = b.Binding, CategoryPath = b.CategoryPath,
         Collection = b.Collection, SeriesCode = b.SeriesCode, Mrp = b.Mrp, Sku = b.Sku,
@@ -140,7 +152,22 @@ public class CatalogueService : ICatalogueService
         {
             Id = e.EditionKey, Slug = e.Slug, Title = e.Title, Language = e.Language
         }).ToList()
-    };
+        };
+    }
+
+    // Only INR and USD are supported; anything else (or null) falls back to INR.
+    private static string NormalizeCurrency(string? currency)
+        => string.Equals(currency, "USD", StringComparison.OrdinalIgnoreCase) ? "USD" : "INR";
+
+    // Returns (majorPrice, minorPrice, currencyCode, symbol) for the requested currency.
+    // If USD is requested but the book has no USD price set, falls back to the INR price
+    // so the storefront always has something to display.
+    private static (decimal, int, string, string) ResolvePrice(Book b, string currency)
+    {
+        if (currency == "USD" && b.PriceMinorUsd is int usdMinor)
+            return (b.PriceUsd ?? usdMinor / 100m, usdMinor, "USD", "$");
+        return (b.Price, b.PriceMinor, "INR", "₹");
+    }
 
     // "price-asc" style values arrive lowercase; enums like "preorder" need PascalCase for Enum.TryParse.
     private static string ToPascal(string value)

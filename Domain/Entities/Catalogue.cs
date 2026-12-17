@@ -48,6 +48,11 @@ public class Book
     public int PriceMinor { get; set; }       // minor units / paise (e.g. 39000) -- authoritative
     public decimal? Mrp { get; set; }
 
+    // Optional USD price for international display. Null => the book has no USD price set
+    // and USD requests fall back to the INR price. PriceMinorUsd is in cents (e.g. 500 = $5.00).
+    public decimal? PriceUsd { get; set; }     // major units (e.g. 5.00)
+    public int? PriceMinorUsd { get; set; }    // minor units / cents (e.g. 500)
+
     public string Sku { get; set; } = string.Empty;
     public string ProductCode { get; set; } = string.Empty;
 

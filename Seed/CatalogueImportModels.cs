@@ -27,6 +27,8 @@ public class ImportProduct
     [JsonPropertyName("currency")] public string Currency { get; set; } = "INR";
     [JsonPropertyName("price")] public decimal Price { get; set; }
     [JsonPropertyName("priceMinor")] public int PriceMinor { get; set; }
+    [JsonPropertyName("priceUsd")] public decimal? PriceUsd { get; set; }
+    [JsonPropertyName("priceMinorUsd")] public int? PriceMinorUsd { get; set; }
     [JsonPropertyName("mrp")] public decimal? Mrp { get; set; }
     [JsonPropertyName("sku")] public string Sku { get; set; } = "";
     [JsonPropertyName("productCode")] public string ProductCode { get; set; } = "";

@@ -26,6 +26,7 @@ public class BookConfig : IEntityTypeConfiguration<Book>
         e.Property(b => b.Title).HasMaxLength(300).IsRequired();
         e.Property(b => b.Price).HasPrecision(12, 2);
         e.Property(b => b.Mrp).HasPrecision(12, 2);
+        e.Property(b => b.PriceUsd).HasPrecision(12, 2);
 
         e.HasIndex(b => b.Status);
         e.HasIndex(b => b.Language);
