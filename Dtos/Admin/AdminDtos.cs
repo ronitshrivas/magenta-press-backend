@@ -38,6 +38,7 @@ public class AdminBookUpsertRequest
     [MaxLength(500)] public string ShippingNote { get; set; } = string.Empty;
     public List<string> SourceImages { get; set; } = new();
     [MaxLength(2048)] public string Image { get; set; } = string.Empty;
+    [MaxLength(2048)] public string BackImage { get; set; } = string.Empty;
     public List<string> Images { get; set; } = new();
     public ProductStatus Status { get; set; } = ProductStatus.Published;
     public bool Featured { get; set; }

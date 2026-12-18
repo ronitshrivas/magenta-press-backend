@@ -43,6 +43,15 @@ services:
       # Allow the storefront origin to call the API.
       Cors__AllowedOrigins__0: ${CORS_ORIGIN}
       Cors__AllowedOrigins__1: ${CORS_ORIGIN_2}
+      # Email / SMTP for newsletter sends (blank host disables sending).
+      Email__Host: ${EMAIL_HOST:-}
+      Email__Port: ${EMAIL_PORT:-587}
+      Email__UseStartTls: ${EMAIL_USE_STARTTLS:-true}
+      Email__Username: ${EMAIL_USERNAME:-}
+      Email__Password: ${EMAIL_PASSWORD:-}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@magentapress.in}
+      Email__FromName: ${EMAIL_FROM_NAME:-Magenta Press}
+      Email__SiteBaseUrl: ${EMAIL_SITE_BASE_URL:-https://www.magentapress.in}
     ports:
       - "5005:8080"              # host:container — reverse-proxy or firewall in front of this
     volumes:

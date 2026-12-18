@@ -23,6 +23,7 @@ builder.Services.Configure<StoreSettingsOptions>(config.GetSection(StoreSettings
 builder.Services.Configure<PaymentOptions>(config.GetSection(PaymentOptions.SectionName));
 builder.Services.Configure<DownloadOptions>(config.GetSection(DownloadOptions.SectionName));
 builder.Services.Configure<SeedOptions>(config.GetSection(SeedOptions.SectionName));
+builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailOptions>(config.GetSection(MagentaPress.Infrastructure.Email.EmailOptions.SectionName));
 
 // ----------------------------------------------------------------------------
 // Database (SQLite for local dev, SQL Server for production) chosen by config.
@@ -148,6 +149,13 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 
 builder.Services.AddScoped<IPaymentProvider, StubPaymentProvider>();
 builder.Services.AddScoped<DatabaseSeeder>();
+
+// News/blog, newsletter, email, and product engagement.
+builder.Services.AddScoped<INewsService, NewsService>();
+builder.Services.AddScoped<INewsletterService, NewsletterService>();
+builder.Services.AddScoped<IEngagementService, EngagementService>();
+builder.Services.AddScoped<MagentaPress.Infrastructure.Email.IEmailSender, MagentaPress.Infrastructure.Email.SmtpEmailSender>();
+builder.Services.AddSingleton<MagentaPress.Infrastructure.Email.INewsletterNotifier, MagentaPress.Infrastructure.Email.NewsletterNotifier>();
 
 var app = builder.Build();
 

@@ -38,6 +38,7 @@ public class ImportProduct
     [JsonPropertyName("shippingNote")] public string ShippingNote { get; set; } = "";
     [JsonPropertyName("sourceImages")] public List<string> SourceImages { get; set; } = new();
     [JsonPropertyName("image")] public string Image { get; set; } = "";
+    [JsonPropertyName("backImage")] public string BackImage { get; set; } = "";
     [JsonPropertyName("images")] public List<string> Images { get; set; } = new();
     [JsonPropertyName("editions")] public List<ImportEdition> Editions { get; set; } = new();
     [JsonPropertyName("status")] public string Status { get; set; } = "published";

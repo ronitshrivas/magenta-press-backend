@@ -12,6 +12,7 @@ public class BookSummaryDto
     public string ShortDescription { get; set; } = string.Empty;
     public string Language { get; set; } = string.Empty;
     public string Image { get; set; } = string.Empty;
+    public string BackImage { get; set; } = string.Empty;
     public decimal Price { get; set; }
     public int PriceMinor { get; set; }
     public string Currency { get; set; } = "INR";

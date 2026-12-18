@@ -39,6 +39,12 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
     public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    // News/blog, newsletter, and product engagement.
+    public DbSet<NewsPost> NewsPosts => Set<NewsPost>();
+    public DbSet<NewsletterSubscriber> NewsletterSubscribers => Set<NewsletterSubscriber>();
+    public DbSet<ProductLike> ProductLikes => Set<ProductLike>();
+    public DbSet<ProductComment> ProductComments => Set<ProductComment>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

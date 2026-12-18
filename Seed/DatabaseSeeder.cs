@@ -165,7 +165,7 @@ public class DatabaseSeeder
                 Mrp = p.Mrp, Sku = p.Sku, ProductCode = p.ProductCode,
                 Availability = ParseEnum(p.Availability, Availability.Available), Stock = p.Stock,
                 TrackInventory = p.TrackInventory, ShippingNote = p.ShippingNote, SourceImages = p.SourceImages,
-                Image = p.Image, Images = p.Images, Status = ParseEnum(p.Status, ProductStatus.Published),
+                Image = p.Image, BackImage = p.BackImage, Images = p.Images, Status = ParseEnum(p.Status, ProductStatus.Published),
                 Featured = p.Featured, SearchText = p.SearchText, SourceUrl = p.SourceUrl,
                 Editions = p.Editions.Select(e => new Edition
                 {
