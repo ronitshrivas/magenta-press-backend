@@ -18,8 +18,8 @@ public class OrdersController : ControllerBase
 
     /// <summary>Price the current cart and check pincode serviceability before checkout.</summary>
     [HttpGet("checkout/quote")]
-    public async Task<ActionResult<QuoteDto>> Quote([FromQuery] string? pincode, CancellationToken ct)
-        => Ok(await _orders.QuoteAsync(_current.UserId, pincode, ct));
+    public async Task<ActionResult<QuoteDto>> Quote([FromQuery] string? pincode, [FromQuery] string? country, [FromQuery] string? currency, CancellationToken ct)
+        => Ok(await _orders.QuoteAsync(_current.UserId, pincode, country, currency, ct));
 
     /// <summary>Place an order from the current cart. Totals and stock are decided server-side.</summary>
     [HttpPost("checkout")]

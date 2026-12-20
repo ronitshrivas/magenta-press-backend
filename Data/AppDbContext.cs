@@ -44,6 +44,7 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
     public DbSet<NewsletterSubscriber> NewsletterSubscribers => Set<NewsletterSubscriber>();
     public DbSet<ProductLike> ProductLikes => Set<ProductLike>();
     public DbSet<ProductComment> ProductComments => Set<ProductComment>();
+    public DbSet<ShippingZone> ShippingZones => Set<ShippingZone>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

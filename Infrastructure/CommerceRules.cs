@@ -18,6 +18,24 @@ public static class CommerceRules
         return subtotalMinor > 0 ? baseRateMinor : 0;
     }
 
+    /// <summary>
+    /// Normalize a country value (a name or an ISO code) to an uppercase alpha-2 code where
+    /// possible. India is recognized from common spellings; otherwise a 2-letter input is
+    /// upper-cased and returned, and anything else is returned trimmed/upper so zone matching
+    /// can still work if the admin stored full names.
+    /// </summary>
+    public static string NormalizeCountry(string? country)
+    {
+        var c = (country ?? "").Trim();
+        if (c.Length == 0) return "";
+        var upper = c.ToUpperInvariant();
+        if (upper is "IN" or "IND" or "INDIA" or "BHARAT") return "IN";
+        return upper;
+    }
+
+    /// <summary>True when a country counts as domestic (India).</summary>
+    public static bool IsDomestic(string? country) => NormalizeCountry(country) == "IN";
+
     /// <summary>A quantity is valid when it is a whole number in [1, 10] and, if inventory is
     /// tracked, does not exceed available stock.</summary>
     public static bool ValidQuantity(int quantity, int? stock, bool trackInventory)

@@ -84,3 +84,16 @@ public class VisitConfig : IEntityTypeConfiguration<Visit>
         e.HasIndex(v => v.VisitorHash);
     }
 }
+
+public class ShippingZoneConfig : IEntityTypeConfiguration<ShippingZone>
+{
+    public void Configure(EntityTypeBuilder<ShippingZone> e)
+    {
+        e.ToTable("ShippingZones");
+        e.HasKey(z => z.Id);
+        e.Property(z => z.Name).HasMaxLength(120).IsRequired();
+        e.Property(z => z.CountryCodes).HasJsonListConversion();
+        e.Property(z => z.DeliveryEstimate).HasMaxLength(200);
+        e.HasIndex(z => z.IsDefault);
+    }
+}

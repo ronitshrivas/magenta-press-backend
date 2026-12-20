@@ -55,9 +55,11 @@ public class AddressRequest
     [MaxLength(200)]           public string? Line2 { get; set; }
     [Required, MaxLength(100)] public string City { get; set; } = string.Empty;
     [Required, MaxLength(100)] public string State { get; set; } = string.Empty;
-    [Required, RegularExpression("^\\d{6}$", ErrorMessage = "Pincode must be 6 digits.")]
+    // Postal / ZIP code. For India this must be a 6-digit pincode (validated in code against
+    // the destination country); other countries use their own formats, so no fixed regex here.
+    [MaxLength(20)]
     public string Pincode { get; set; } = string.Empty;
-    public string Country { get; set; } = "India";
+    [MaxLength(80)] public string Country { get; set; } = "India";
     public bool IsDefault { get; set; }
 }
 

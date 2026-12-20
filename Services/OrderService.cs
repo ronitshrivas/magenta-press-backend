@@ -10,7 +10,7 @@ namespace MagentaPress.Services;
 
 public interface IOrderService
 {
-    Task<QuoteDto> QuoteAsync(string userId, string? pincode, CancellationToken ct = default);
+    Task<QuoteDto> QuoteAsync(string userId, string? pincode, string? country, string? currency, CancellationToken ct = default);
     Task<OrderDto> CheckoutAsync(string userId, string email, CheckoutRequest req, CancellationToken ct = default);
     Task<IReadOnlyList<OrderDto>> ListForUserAsync(string userId, CancellationToken ct = default);
     Task<OrderDto> GetForUserAsync(string userId, string orderId, CancellationToken ct = default);
@@ -29,13 +29,15 @@ public class OrderService : IOrderService
     private readonly IPaymentProvider _payments;
     private readonly StoreSettingsOptions _store;
     private readonly IAuditService _audit;
+    private readonly IShippingZoneService _zones;
 
-    public OrderService(AppDbContext db, IPaymentProvider payments, IOptions<StoreSettingsOptions> store, IAuditService audit)
+    public OrderService(AppDbContext db, IPaymentProvider payments, IOptions<StoreSettingsOptions> store, IAuditService audit, IShippingZoneService zones)
     {
         _db = db;
         _payments = payments;
         _store = store.Value;
         _audit = audit;
+        _zones = zones;
     }
 
     // Resolve active shipping settings: DB row if present, otherwise config defaults.
@@ -50,23 +52,39 @@ public class OrderService : IOrderService
                 _store.ServiceablePincodes, _store.DeliveryEstimate);
     }
 
-    public async Task<QuoteDto> QuoteAsync(string userId, string? pincode, CancellationToken ct = default)
+    public async Task<QuoteDto> QuoteAsync(string userId, string? pincode, string? country, string? currency, CancellationToken ct = default)
     {
         var cart = await LoadCartForCheckout(userId, ct);
         var subtotal = cart.Sum(c => c.book.PriceMinor * c.qty);
-        var (baseRate, threshold, anyPin, pins, estimate) = await ShippingAsync(ct);
-        var shipping = CommerceRules.CalculateShipping(subtotal, baseRate, threshold);
-        var serviceable = string.IsNullOrWhiteSpace(pincode)
-            || CommerceRules.IsServiceablePincode(pincode!, pins, anyPin);
+
+        // Default to India when no country supplied (storefront may quote before an address exists).
+        var destCountry = string.IsNullOrWhiteSpace(country) ? "IN" : country!;
+        var cur = string.IsNullOrWhiteSpace(currency) ? _store.Currency : currency!;
+
+        var zone = await _zones.ResolveAsync(destCountry, cur, subtotal, ct);
+
+        // For domestic (India) orders the 6-digit pincode serviceability still applies; for
+        // international orders the zone's serviceability is what matters.
+        bool serviceable;
+        if (CommerceRules.IsDomestic(destCountry))
+        {
+            var (_, _, anyPin, pins, _) = await ShippingAsync(ct);
+            serviceable = zone.Serviceable &&
+                (string.IsNullOrWhiteSpace(pincode) || CommerceRules.IsServiceablePincode(pincode!, pins, anyPin));
+        }
+        else
+        {
+            serviceable = zone.Serviceable;
+        }
 
         return new QuoteDto
         {
             SubtotalMinor = subtotal,
-            ShippingMinor = shipping,
-            TotalMinor = subtotal + shipping,
-            Currency = _store.Currency,
+            ShippingMinor = zone.ShippingMinor,
+            TotalMinor = subtotal + zone.ShippingMinor,
+            Currency = cur,
             PincodeServiceable = serviceable,
-            DeliveryEstimate = estimate
+            DeliveryEstimate = string.IsNullOrWhiteSpace(zone.DeliveryEstimate) ? _store.DeliveryEstimate : zone.DeliveryEstimate
         };
     }
 
@@ -75,9 +93,15 @@ public class OrderService : IOrderService
         // Resolve the shipping address (saved or inline).
         var address = await ResolveAddressAsync(userId, req, ct);
 
-        var (baseRate, threshold, anyPin, pins, _) = await ShippingAsync(ct);
-        if (!CommerceRules.IsServiceablePincode(address.Pincode, pins, anyPin))
-            throw AppException.Validation("We do not currently ship to this pincode.");
+        // Resolve shipping by destination country/zone. Checkout charges in the store currency.
+        // (For non-India orders the 6-digit pincode rule does not apply.)
+        var isDomestic = CommerceRules.IsDomestic(address.Country);
+        if (isDomestic)
+        {
+            var (_, _, anyPin, pins, _) = await ShippingAsync(ct);
+            if (!CommerceRules.IsServiceablePincode(address.Pincode, pins, anyPin))
+                throw AppException.Validation("We do not currently ship to this pincode.");
+        }
 
         // Everything below runs in a single transaction so stock and order stay consistent.
         var strategy = _db.Database.CreateExecutionStrategy();
@@ -134,7 +158,12 @@ public class OrderService : IOrderService
             // Any tracked-inventory line means stock was reserved and must be restored if cancelled.
             order.InventoryReserved = cart.Any(c => c.book.TrackInventory);
             order.SubtotalMinor = subtotal;
-            order.ShippingMinor = CommerceRules.CalculateShipping(subtotal, baseRate, threshold);
+
+            // Zone-based shipping for the destination country, in the store currency.
+            var shippingZone = await _zones.ResolveAsync(address.Country, _store.Currency, subtotal, ct);
+            if (!shippingZone.Serviceable)
+                throw AppException.Validation($"We do not currently ship to {address.Country}.");
+            order.ShippingMinor = shippingZone.ShippingMinor;
             order.TotalMinor = order.SubtotalMinor + order.ShippingMinor;
 
             // Attempt payment via the configured provider.

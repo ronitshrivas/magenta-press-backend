@@ -154,6 +154,7 @@ builder.Services.AddScoped<DatabaseSeeder>();
 builder.Services.AddScoped<INewsService, NewsService>();
 builder.Services.AddScoped<INewsletterService, NewsletterService>();
 builder.Services.AddScoped<IEngagementService, EngagementService>();
+builder.Services.AddScoped<IShippingZoneService, ShippingZoneService>();
 builder.Services.AddScoped<MagentaPress.Infrastructure.Email.IEmailSender, MagentaPress.Infrastructure.Email.SmtpEmailSender>();
 builder.Services.AddSingleton<MagentaPress.Infrastructure.Email.INewsletterNotifier, MagentaPress.Infrastructure.Email.NewsletterNotifier>();
 

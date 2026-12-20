@@ -35,6 +35,7 @@ public class DatabaseSeeder
     {
         await SeedAdminAsync(ct);
         await SeedSettingsAsync(ct);
+        await SeedShippingZonesAsync(ct);
         await SeedCategoriesAsync(ct);
         await SeedLanguagesAsync(ct);
         await SeedCatalogueAsync(ct);
@@ -90,6 +91,48 @@ public class DatabaseSeeder
                 FreeShippingThresholdMinor = 100000,
                 DeliveryEstimate = "Dispatched in 2-4 business days.",
                 PreviewAcceptAnySixDigitPin = true
+            });
+
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private async Task SeedShippingZonesAsync(CancellationToken ct)
+    {
+        if (await _db.ShippingZones.AnyAsync(ct)) return;
+
+        _db.ShippingZones.AddRange(
+            new ShippingZone
+            {
+                Name = "Domestic (India)",
+                CountryCodes = new() { "IN" },
+                RateMinor = 5000,                 // INR 50
+                RateMinorUsd = null,
+                FreeShippingThresholdMinor = 100000, // free over INR 1000
+                DeliveryEstimate = "Dispatched in 2-4 business days.",
+                IsServiceable = true,
+                IsDefault = false
+            },
+            new ShippingZone
+            {
+                Name = "South Asia",
+                CountryCodes = new() { "NP", "BD", "LK", "BT" },
+                RateMinor = 80000,                // INR 800
+                RateMinorUsd = 1000,              // USD 10.00
+                FreeShippingThresholdMinor = null,
+                DeliveryEstimate = "7-14 business days.",
+                IsServiceable = true,
+                IsDefault = false
+            },
+            new ShippingZone
+            {
+                Name = "Rest of world",
+                CountryCodes = new(),             // catch-all
+                RateMinor = 200000,               // INR 2000
+                RateMinorUsd = 2500,              // USD 25.00
+                FreeShippingThresholdMinor = null,
+                DeliveryEstimate = "10-21 business days.",
+                IsServiceable = true,
+                IsDefault = true
             });
 
         await _db.SaveChangesAsync(ct);
