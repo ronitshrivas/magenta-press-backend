@@ -29,6 +29,7 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
     public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
     public DbSet<DownloadTicket> DownloadTickets => Set<DownloadTicket>();
     public DbSet<InventoryLog> InventoryLogs => Set<InventoryLog>();
+    public DbSet<PaymentEvent> PaymentEvents => Set<PaymentEvent>();
 
     // Content / CMS
     public DbSet<ContentPage> ContentPages => Set<ContentPage>();

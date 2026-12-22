@@ -264,7 +264,7 @@ public class OrderService : IOrderService
     {
         Id = o.Id, Email = o.Email, SubtotalMinor = o.SubtotalMinor, ShippingMinor = o.ShippingMinor,
         TotalMinor = o.TotalMinor, Currency = o.Currency, Status = o.Status, PaymentStatus = o.PaymentStatus,
-        PaymentProvider = o.PaymentProvider, TrackingCode = o.TrackingCode,
+        PaymentProvider = o.PaymentProvider, PaymentReference = o.PaymentReference, TrackingCode = o.TrackingCode,
         CancellationStatus = o.CancellationStatus, ReturnStatus = o.ReturnStatus, CreatedAt = o.CreatedAt,
         Address = new AddressDto
         {

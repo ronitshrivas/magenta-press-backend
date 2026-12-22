@@ -100,3 +100,18 @@ public class InventoryLogConfig : IEntityTypeConfiguration<InventoryLog>
         e.HasIndex(l => l.OrderId);
     }
 }
+
+public class PaymentEventConfig : IEntityTypeConfiguration<PaymentEvent>
+{
+    public void Configure(EntityTypeBuilder<PaymentEvent> e)
+    {
+        e.ToTable("PaymentEvents");
+        e.HasKey(p => p.Id);
+        e.Property(p => p.Provider).HasMaxLength(40).IsRequired();
+        e.Property(p => p.EventId).HasMaxLength(200).IsRequired();
+        e.Property(p => p.EventType).HasMaxLength(100);
+        // De-duplicate webhook deliveries by (provider, event id).
+        e.HasIndex(p => new { p.Provider, p.EventId }).IsUnique();
+        e.HasIndex(p => p.OrderId);
+    }
+}

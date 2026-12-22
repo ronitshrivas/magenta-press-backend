@@ -113,6 +113,7 @@ public class OrderDto
     public OrderStatus Status { get; set; }
     public PaymentStatus PaymentStatus { get; set; }
     public string PaymentProvider { get; set; } = string.Empty;
+    public string? PaymentReference { get; set; }
     public AddressDto Address { get; set; } = new();
     public string? TrackingCode { get; set; }
     public RequestStatus? CancellationStatus { get; set; }

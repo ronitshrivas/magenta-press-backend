@@ -147,7 +147,19 @@ builder.Services.AddScoped<IAdminProductService, AdminProductService>();
 builder.Services.AddScoped<IAdminOrderService, AdminOrderService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 
-builder.Services.AddScoped<IPaymentProvider, StubPaymentProvider>();
+// HttpClient factory (used by the Razorpay provider to call the gateway REST API).
+builder.Services.AddHttpClient();
+
+// Payment provider is selected by the "Payments:Provider" setting:
+//   "razorpay" -> real gateway (async; confirmed by webhook)
+//   "test"/"disabled" -> StubPaymentProvider (local workflow review)
+var paymentProvider = config.GetValue<string>("Payments:Provider") ?? "disabled";
+if (string.Equals(paymentProvider, "razorpay", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddScoped<IPaymentProvider, RazorpayPaymentProvider>();
+else
+    builder.Services.AddScoped<IPaymentProvider, StubPaymentProvider>();
+
+builder.Services.AddScoped<IPaymentWebhookService, PaymentWebhookService>();
 builder.Services.AddScoped<DatabaseSeeder>();
 
 // News/blog, newsletter, email, and product engagement.

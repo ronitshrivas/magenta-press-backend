@@ -16,7 +16,21 @@ public class StoreSettingsOptions
 public class PaymentOptions
 {
     public const string SectionName = "Payments";
-    public string Provider { get; set; } = "disabled"; // "disabled" | "test"
+
+    /// <summary>"disabled" | "test" | "razorpay".</summary>
+    public string Provider { get; set; } = "disabled";
+
+    /// <summary>Razorpay publishable key id (safe to expose to the browser checkout).</summary>
+    public string? RazorpayKeyId { get; set; }
+
+    /// <summary>Razorpay API secret (server-only; used for the create-order Basic auth).</summary>
+    public string? RazorpayKeySecret { get; set; }
+
+    /// <summary>Razorpay webhook secret used to verify the HMAC signature of inbound events.</summary>
+    public string? RazorpayWebhookSecret { get; set; }
+
+    /// <summary>Razorpay REST API base URL (override only for testing).</summary>
+    public string RazorpayApiBase { get; set; } = "https://api.razorpay.com/v1";
 }
 
 public class DownloadOptions
