@@ -32,19 +32,35 @@ public class RazorpayPaymentProvider : IPaymentProvider
 
     public string Name => "razorpay";
 
-    public async Task<PaymentResult> ChargeAsync(Domain.Entities.Order order, CancellationToken ct = default)
+    public Task<PaymentResult> ChargeAsync(Domain.Entities.Order order, CancellationToken ct = default)
+        => CreateRazorpayOrderAsync(order, order.TotalMinor, order.Currency, order.Id,
+            new Dictionary<string, string> { ["orderId"] = order.Id, ["email"] = order.Email, ["kind"] = "initial" }, ct);
+
+    public Task<PaymentResult> ChargeAmountAsync(Domain.Entities.Order order, int amountMinor, string currency, string receipt, CancellationToken ct = default)
+        => CreateRazorpayOrderAsync(order, amountMinor, currency, receipt,
+            new Dictionary<string, string> { ["orderId"] = order.Id, ["email"] = order.Email, ["kind"] = "adjustment", ["receipt"] = receipt }, ct);
+
+    /// <summary>
+    /// Create a Razorpay order for an arbitrary amount/currency and return its id as the reference.
+    /// The payment stays Pending until a verified webhook confirms capture.
+    /// </summary>
+    private async Task<PaymentResult> CreateRazorpayOrderAsync(
+        Domain.Entities.Order order, int amountMinor, string currency, string receipt,
+        Dictionary<string, string> notes, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(_options.RazorpayKeyId) || string.IsNullOrWhiteSpace(_options.RazorpayKeySecret))
             throw AppException.Validation("The payment gateway is not configured.");
+        if (amountMinor <= 0)
+            throw AppException.Validation("The payment amount must be greater than zero.");
 
-        // Razorpay amounts are in the smallest currency unit (paise for INR), which matches our
-        // minor-unit storage exactly. receipt + notes let us trace the order from the dashboard.
+        // Razorpay amounts are in the smallest currency unit (paise for INR, cents for USD), which
+        // matches our minor-unit storage exactly. receipt + notes let us trace it from the dashboard.
         var payload = new Dictionary<string, object?>
         {
-            ["amount"] = order.TotalMinor,
-            ["currency"] = order.Currency,
-            ["receipt"] = order.Id,
-            ["notes"] = new Dictionary<string, string> { ["orderId"] = order.Id, ["email"] = order.Email }
+            ["amount"] = amountMinor,
+            ["currency"] = currency,
+            ["receipt"] = receipt,
+            ["notes"] = notes
         };
 
         var client = _httpFactory.CreateClient();
@@ -76,7 +92,7 @@ public class RazorpayPaymentProvider : IPaymentProvider
         if (string.IsNullOrEmpty(rzpOrderId))
             throw AppException.Validation("The payment gateway returned an unexpected response.");
 
-        // Order stays pending until the webhook confirms capture; reference is the Razorpay order id.
+        // Payment stays pending until the webhook confirms capture; reference is the Razorpay order id.
         return new PaymentResult(PaymentStatus.Pending, Name, rzpOrderId);
     }
 }

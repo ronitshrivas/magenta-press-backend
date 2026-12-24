@@ -55,11 +55,17 @@ public class OrderService : IOrderService
     public async Task<QuoteDto> QuoteAsync(string userId, string? pincode, string? country, string? currency, CancellationToken ct = default)
     {
         var cart = await LoadCartForCheckout(userId, ct);
-        var subtotal = cart.Sum(c => c.book.PriceMinor * c.qty);
 
         // Default to India when no country supplied (storefront may quote before an address exists).
         var destCountry = string.IsNullOrWhiteSpace(country) ? "IN" : country!;
-        var cur = string.IsNullOrWhiteSpace(currency) ? _store.Currency : currency!;
+
+        // Currency is decided by the destination (USD international, INR domestic) unless the
+        // caller explicitly asked for one. Prices are then resolved in that currency.
+        var cur = string.IsNullOrWhiteSpace(currency)
+            ? CommerceRules.CurrencyForCountry(destCountry)
+            : currency!;
+
+        var subtotal = cart.Sum(c => CommerceRules.UnitPriceMinorFor(cur, c.book.PriceMinor, c.book.PriceMinorUsd) * c.qty);
 
         var zone = await _zones.ResolveAsync(destCountry, cur, subtotal, ct);
 
@@ -112,11 +118,15 @@ public class OrderService : IOrderService
             var cart = await LoadCartForCheckout(userId, ct, tracking: true);
             if (cart.Count == 0) throw AppException.Validation("Your cart is empty.");
 
+            // The order currency is decided by the shipping destination: USD for international
+            // orders, INR for domestic. It is frozen on the order and used for every amount below.
+            var orderCurrency = CommerceRules.CurrencyForCountry(address.Country);
+
             var order = new Order
             {
                 UserId = userId,
                 Email = email,
-                Currency = _store.Currency,
+                Currency = orderCurrency,
                 Status = OrderStatus.PaymentPending,
                 PaymentStatus = PaymentStatus.Pending,
                 Address = new OrderAddress
@@ -134,13 +144,14 @@ public class OrderService : IOrderService
                 if (!CommerceRules.ValidQuantity(qty, book.Stock, book.TrackInventory))
                     throw AppException.Conflict("OUT_OF_STOCK", $"'{book.Title}' is not available in the requested quantity.");
 
-                subtotal += book.PriceMinor * qty;
+                var unitMinor = CommerceRules.UnitPriceMinorFor(orderCurrency, book.PriceMinor, book.PriceMinorUsd);
+                subtotal += unitMinor * qty;
 
                 order.Items.Add(new OrderItem
                 {
                     BookId = book.Id, Title = book.Title, Author = book.Author, Type = book.Type,
                     Slug = book.Slug, Image = book.Image, Language = book.Language,
-                    Quantity = qty, PriceMinor = book.PriceMinor, Currency = book.Currency
+                    Quantity = qty, PriceMinor = unitMinor, Currency = orderCurrency
                 });
 
                 // Reserve stock for tracked inventory.
@@ -159,18 +170,38 @@ public class OrderService : IOrderService
             order.InventoryReserved = cart.Any(c => c.book.TrackInventory);
             order.SubtotalMinor = subtotal;
 
-            // Zone-based shipping for the destination country, in the store currency.
-            var shippingZone = await _zones.ResolveAsync(address.Country, _store.Currency, subtotal, ct);
+            // Zone-based shipping for the destination country, in the order currency.
+            var shippingZone = await _zones.ResolveAsync(address.Country, orderCurrency, subtotal, ct);
             if (!shippingZone.Serviceable)
                 throw AppException.Validation($"We do not currently ship to {address.Country}.");
             order.ShippingMinor = shippingZone.ShippingMinor;
             order.TotalMinor = order.SubtotalMinor + order.ShippingMinor;
+            // Freeze the pre-adjustment total so the admin summary always shows the original value.
+            order.OriginalTotalMinor = order.TotalMinor;
 
             // Attempt payment via the configured provider.
             var payment = await _payments.ChargeAsync(order, ct);
             order.PaymentStatus = payment.Status;
             order.PaymentProvider = payment.Provider;
             order.PaymentReference = payment.Reference;
+
+            // Record the initial payment as an append-only ledger row. For Razorpay it is Pending
+            // (confirmed later by webhook); for the test provider it is already Succeeded. This row
+            // is never overwritten — adjustments add their own rows.
+            order.Payments.Add(new OrderPayment
+            {
+                OrderId = order.Id,
+                Kind = PaymentKind.Initial,
+                AmountMinor = order.TotalMinor,
+                Currency = order.Currency,
+                Status = payment.Status == PaymentStatus.Succeeded
+                    ? PaymentRecordStatus.Succeeded
+                    : PaymentRecordStatus.Pending,
+                Provider = payment.Provider,
+                ProviderRef = payment.Reference,
+                CapturedAt = payment.Status == PaymentStatus.Succeeded ? DateTime.UtcNow : null
+            });
+
             if (payment.Status == PaymentStatus.Succeeded)
             {
                 order.Status = OrderStatus.Confirmed;
@@ -263,7 +294,8 @@ public class OrderService : IOrderService
     internal static OrderDto ToDto(Order o) => new()
     {
         Id = o.Id, Email = o.Email, SubtotalMinor = o.SubtotalMinor, ShippingMinor = o.ShippingMinor,
-        TotalMinor = o.TotalMinor, Currency = o.Currency, Status = o.Status, PaymentStatus = o.PaymentStatus,
+        TotalMinor = o.TotalMinor, OriginalTotalMinor = o.OriginalTotalMinor == 0 ? o.TotalMinor : o.OriginalTotalMinor,
+        Currency = o.Currency, Status = o.Status, PaymentStatus = o.PaymentStatus,
         PaymentProvider = o.PaymentProvider, PaymentReference = o.PaymentReference, TrackingCode = o.TrackingCode,
         CancellationStatus = o.CancellationStatus, ReturnStatus = o.ReturnStatus, CreatedAt = o.CreatedAt,
         Address = new AddressDto

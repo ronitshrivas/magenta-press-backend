@@ -109,6 +109,7 @@ public class OrderDto
     public int SubtotalMinor { get; set; }
     public int ShippingMinor { get; set; }
     public int TotalMinor { get; set; }
+    public int OriginalTotalMinor { get; set; }
     public string Currency { get; set; } = "INR";
     public OrderStatus Status { get; set; }
     public PaymentStatus PaymentStatus { get; set; }

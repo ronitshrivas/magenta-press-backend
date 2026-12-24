@@ -13,8 +13,10 @@ namespace MagentaPress.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _orders;
+    private readonly IAdjustmentService _adjustments;
     private readonly ICurrentUser _current;
-    public OrdersController(IOrderService orders, ICurrentUser current) { _orders = orders; _current = current; }
+    public OrdersController(IOrderService orders, IAdjustmentService adjustments, ICurrentUser current)
+    { _orders = orders; _adjustments = adjustments; _current = current; }
 
     /// <summary>Price the current cart and check pincode serviceability before checkout.</summary>
     [HttpGet("checkout/quote")]
@@ -41,4 +43,20 @@ public class OrdersController : ControllerBase
     [HttpPost("orders/{id}/return")]
     public async Task<ActionResult<OrderDto>> Return(string id, CancellationToken ct)
         => Ok(await _orders.RequestReturnAsync(_current.UserId, id, ct));
+
+    /// <summary>The order's financial summary, including any outstanding adjustment balance, for
+    /// the customer's own order dashboard (spec §5).</summary>
+    [HttpGet("orders/{id}/summary")]
+    public async Task<ActionResult<OrderSummaryDto>> Summary(string id, CancellationToken ct)
+    {
+        // Ensure the order belongs to the caller before returning its summary.
+        await _orders.GetForUserAsync(_current.UserId, id, ct);
+        return Ok(await _adjustments.GetSummaryAsync(id, ct));
+    }
+
+    /// <summary>Begin paying the outstanding balance on the customer's own order. No new order is
+    /// created — the payment is linked to the existing order (spec §5).</summary>
+    [HttpPost("orders/{id}/pay-outstanding")]
+    public async Task<ActionResult<OutstandingPaymentDto>> PayOutstanding(string id, CancellationToken ct)
+        => Ok(await _adjustments.StartOutstandingPaymentAsync(_current.UserId, id, null, ct));
 }

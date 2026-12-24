@@ -24,18 +24,56 @@ builder.Services.Configure<PaymentOptions>(config.GetSection(PaymentOptions.Sect
 builder.Services.Configure<DownloadOptions>(config.GetSection(DownloadOptions.SectionName));
 builder.Services.Configure<SeedOptions>(config.GetSection(SeedOptions.SectionName));
 builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailOptions>(config.GetSection(MagentaPress.Infrastructure.Email.EmailOptions.SectionName));
+builder.Services.Configure<AdjustmentOptions>(config.GetSection(AdjustmentOptions.SectionName));
 
 // ----------------------------------------------------------------------------
-// Database (SQLite for local dev, SQL Server for production) chosen by config.
+// Database. Provider is chosen by config, but a DATABASE_URL environment variable
+// (set by docker-compose / Railway as postgres://user:pass@host:port/db) always wins
+// and selects PostgreSQL — this is how the production container connects to Postgres.
+//   DATABASE_URL present            -> PostgreSQL (production)
+//   Database:Provider = "Postgres"  -> PostgreSQL (ConnectionStrings:Postgres)
+//   Database:Provider = "SqlServer" -> SQL Server
+//   otherwise                       -> SQLite (zero-setup local dev)
 // ----------------------------------------------------------------------------
+var databaseUrl = config["DATABASE_URL"] ?? Environment.GetEnvironmentVariable("DATABASE_URL");
 var provider = config["Database:Provider"] ?? "Sqlite";
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
-    if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+    if (!string.IsNullOrWhiteSpace(databaseUrl))
+        options.UseNpgsql(NpgsqlConnectionStringFrom(databaseUrl));
+    else if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
+        options.UseNpgsql(config.GetConnectionString("Postgres"));
+    else if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
         options.UseSqlServer(config.GetConnectionString("SqlServer"));
     else
         options.UseSqlite(config.GetConnectionString("Sqlite"));
 });
+
+// Convert a URL-style DATABASE_URL (postgres://user:pass@host:port/db?params) into an
+// Npgsql key/value connection string. Returned unchanged if it is already key/value form.
+static string NpgsqlConnectionStringFrom(string value)
+{
+    if (!value.Contains("://")) return value; // already a key/value connection string
+    var uri = new Uri(value);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var builder = new Npgsql.NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.IsDefaultPort ? 5432 : uri.Port,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Username = Uri.UnescapeDataString(userInfo.ElementAtOrDefault(0) ?? ""),
+        Password = Uri.UnescapeDataString(userInfo.ElementAtOrDefault(1) ?? "")
+    };
+    // Honor sslmode when supplied (e.g. managed Postgres); default otherwise.
+    var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+        .Select(kv => kv.Split('=', 2))
+        .Where(kv => kv.Length == 2)
+        .ToDictionary(kv => kv[0], kv => Uri.UnescapeDataString(kv[1]), StringComparer.OrdinalIgnoreCase);
+    if (query.TryGetValue("sslmode", out var sslmode) &&
+        Enum.TryParse<Npgsql.SslMode>(sslmode, true, out var mode))
+        builder.SslMode = mode;
+    return builder.ConnectionString;
+}
 
 // ----------------------------------------------------------------------------
 // Identity (password hashing, user store). No cookie UI — this is a token API.
@@ -145,6 +183,7 @@ builder.Services.AddScoped<IVisitorService, VisitorService>();
 builder.Services.AddScoped<IUploadService, UploadService>();
 builder.Services.AddScoped<IAdminProductService, AdminProductService>();
 builder.Services.AddScoped<IAdminOrderService, AdminOrderService>();
+builder.Services.AddScoped<IAdjustmentService, AdjustmentService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 
 // HttpClient factory (used by the Razorpay provider to call the gateway REST API).

@@ -49,7 +49,11 @@ public class AdminOrderService : IAdminOrderService
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
-            var order = await _db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == id, ct)
+            var order = await _db.Orders.Include(o => o.Items)
+                .Include(o => o.Adjustments)
+                .Include(o => o.Payments)
+                .Include(o => o.Refunds)
+                .FirstOrDefaultAsync(o => o.Id == id, ct)
                 ?? throw AppException.NotFound("Order not found.");
 
             var next = patch.Status;
@@ -59,6 +63,16 @@ public class AdminOrderService : IAdminOrderService
                     throw AppException.Conflict("INVALID_TRANSITION", $"Cannot move an order from {order.Status} to {to}.");
                 if (to == OrderStatus.Confirmed && order.PaymentStatus != PaymentStatus.Succeeded)
                     throw AppException.Conflict("PAYMENT_REQUIRED", "Payment must succeed before confirming the order.");
+
+                // Fulfilment gate (spec §6): an order with an unpaid outstanding balance cannot be
+                // marked ready-for-dispatch or shipped. The customer must settle the adjustment first.
+                if (to is OrderStatus.ReadyForDispatch or OrderStatus.Shipped)
+                {
+                    var summary = AdjustmentService.BuildSummary(order);
+                    if (summary.OutstandingMinor > 0)
+                        throw AppException.Conflict("OUTSTANDING_BALANCE",
+                            "Cannot dispatch: the order has an unpaid shipping adjustment. The outstanding balance must be settled first.");
+                }
 
                 // Restore reserved stock on cancellation.
                 if (to == OrderStatus.Cancelled && order.InventoryReserved)

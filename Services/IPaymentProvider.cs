@@ -13,6 +13,15 @@ public interface IPaymentProvider
 {
     string Name { get; }
     Task<PaymentResult> ChargeAsync(Domain.Entities.Order order, CancellationToken ct = default);
+
+    /// <summary>
+    /// Begin collecting an arbitrary amount (minor units, in <paramref name="currency"/>) against
+    /// an existing order — used for shipping-adjustment payments. <paramref name="receipt"/> is a
+    /// human-traceable reference (e.g. the adjustment id). Like <see cref="ChargeAsync"/>, a real
+    /// gateway returns Pending and is confirmed later by webhook; the test provider returns
+    /// Succeeded immediately.
+    /// </summary>
+    Task<PaymentResult> ChargeAmountAsync(Domain.Entities.Order order, int amountMinor, string currency, string receipt, CancellationToken ct = default);
 }
 
 /// <summary>Non-collecting / test payment provider selected by the "Payments:Provider" setting.</summary>
@@ -29,6 +38,14 @@ public class StubPaymentProvider : IPaymentProvider
         // "test": mark it succeeded so the full order lifecycle can be exercised locally.
         if (string.Equals(_options.Provider, "test", StringComparison.OrdinalIgnoreCase))
             return Task.FromResult(new PaymentResult(PaymentStatus.Succeeded, "test", $"test_{order.Id}"));
+
+        return Task.FromResult(new PaymentResult(PaymentStatus.Pending, "disabled", null));
+    }
+
+    public Task<PaymentResult> ChargeAmountAsync(Domain.Entities.Order order, int amountMinor, string currency, string receipt, CancellationToken ct = default)
+    {
+        if (string.Equals(_options.Provider, "test", StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult(new PaymentResult(PaymentStatus.Succeeded, "test", $"test_{receipt}"));
 
         return Task.FromResult(new PaymentResult(PaymentStatus.Pending, "disabled", null));
     }

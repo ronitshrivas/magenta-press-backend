@@ -52,6 +52,9 @@ services:
       Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@magentapress.in}
       Email__FromName: ${EMAIL_FROM_NAME:-Magenta Press}
       Email__SiteBaseUrl: ${EMAIL_SITE_BASE_URL:-https://www.magentapress.in}
+      # Storefront base URL used to build the secure "pay outstanding balance" link emailed to
+      # international customers after a shipping adjustment is raised.
+      Adjustments__PaymentBaseUrl: ${ADJUSTMENT_PAYMENT_BASE_URL:-https://www.magentapress.in}
     ports:
       - "5005:8080"              # host:container — reverse-proxy or firewall in front of this
     volumes:

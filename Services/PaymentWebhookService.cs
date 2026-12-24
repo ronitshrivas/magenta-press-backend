@@ -69,12 +69,31 @@ public class PaymentWebhookService : IPaymentWebhookService
         // 3) Find the Razorpay order id inside the payment/refund entity, then our order by reference.
         var razorpayOrderId = ExtractRazorpayOrderId(root);
         Order? order = null;
+        OrderPayment? adjustmentPayment = null;
         if (!string.IsNullOrEmpty(razorpayOrderId))
+        {
+            // The reference may belong to the initial order payment (stored on the order) or to an
+            // adjustment payment (stored as an OrderPayment row). Try the order first, then the
+            // payment ledger — loading the full order so an adjustment settlement can be applied.
             order = await _db.Orders.Include(o => o.StatusHistory)
                 .FirstOrDefaultAsync(o => o.PaymentProvider == "razorpay" && o.PaymentReference == razorpayOrderId, ct);
 
+            adjustmentPayment = await _db.OrderPayments
+                .FirstOrDefaultAsync(p => p.Provider == "razorpay" && p.ProviderRef == razorpayOrderId, ct);
+
+            if (order is null && adjustmentPayment is not null)
+                order = await LoadFullOrder(adjustmentPayment.OrderId, ct);
+            else if (order is not null && adjustmentPayment is not null)
+                // Ensure the ledger-bearing version is tracked for settlement.
+                order = await LoadFullOrder(order.Id, ct);
+        }
+
         // 4) Apply the effect (only ever forward transitions; never downgrade a succeeded order).
-        var applied = order is not null && ApplyEvent(order, eventType);
+        bool applied;
+        if (adjustmentPayment is not null && order is not null)
+            applied = ApplyAdjustmentEvent(order, adjustmentPayment, eventType);
+        else
+            applied = order is not null && ApplyEvent(order, eventType);
 
         // 5) Record the event so retries are ignored, even if it matched no order.
         _db.PaymentEvents.Add(new PaymentEvent
@@ -93,7 +112,43 @@ public class PaymentWebhookService : IPaymentWebhookService
         return new WebhookOutcome(applied, applied ? "applied" : (order is null ? "no_matching_order" : "ignored"));
     }
 
-    /// <summary>Applies a Razorpay event type to the order. Returns true if anything changed.</summary>
+    private Task<Order?> LoadFullOrder(string orderId, CancellationToken ct)
+        => _db.Orders
+            .Include(o => o.StatusHistory)
+            .Include(o => o.Adjustments)
+            .Include(o => o.Payments)
+            .Include(o => o.Refunds)
+            .FirstOrDefaultAsync(o => o.Id == orderId, ct);
+
+    /// <summary>
+    /// Apply a webhook event to an adjustment payment: on capture, mark the payment succeeded and
+    /// settle any covered adjustments (moving the order toward ready-for-dispatch). Never downgrades
+    /// a payment that already succeeded.
+    /// </summary>
+    private static bool ApplyAdjustmentEvent(Order order, OrderPayment payment, string eventType)
+    {
+        switch (eventType)
+        {
+            case "payment.captured":
+            case "order.paid":
+                if (payment.Status == PaymentRecordStatus.Succeeded) return false;
+                payment.Status = PaymentRecordStatus.Succeeded;
+                payment.CapturedAt = DateTime.UtcNow;
+                AdjustmentService.ApplyAdjustmentSettlement(order, "system");
+                return true;
+
+            case "payment.failed":
+                if (payment.Status == PaymentRecordStatus.Succeeded) return false;
+                if (payment.Status == PaymentRecordStatus.Failed) return false;
+                payment.Status = PaymentRecordStatus.Failed;
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+        /// <summary>Applies a Razorpay event type to the order. Returns true if anything changed.</summary>
     private static bool ApplyEvent(Order order, string eventType)
     {
         switch (eventType)

@@ -31,6 +31,11 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
     public DbSet<InventoryLog> InventoryLogs => Set<InventoryLog>();
     public DbSet<PaymentEvent> PaymentEvents => Set<PaymentEvent>();
 
+    // International order adjustments and the post-checkout payment/refund ledger.
+    public DbSet<OrderAdjustment> OrderAdjustments => Set<OrderAdjustment>();
+    public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
+    public DbSet<OrderRefund> OrderRefunds => Set<OrderRefund>();
+
     // Content / CMS
     public DbSet<ContentPage> ContentPages => Set<ContentPage>();
     public DbSet<CmsSettings> CmsSettings => Set<CmsSettings>();

@@ -65,6 +65,14 @@ public class Order
     public int SubtotalMinor { get; set; }
     public int ShippingMinor { get; set; }
     public int TotalMinor { get; set; }
+
+    /// <summary>
+    /// The order total at the moment of checkout, before any adjustment. Frozen here so the
+    /// "original order total" on the admin summary is never changed by later adjustments. When an
+    /// order predates the adjustment feature this equals <see cref="TotalMinor"/>.
+    /// </summary>
+    public int OriginalTotalMinor { get; set; }
+
     public string Currency { get; set; } = "INR";
 
     public OrderStatus Status { get; set; } = OrderStatus.PaymentPending;
@@ -86,6 +94,12 @@ public class Order
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     public List<OrderStatusHistory> StatusHistory { get; set; } = new();
+
+    // Post-checkout financial records. Adjustments raise/lower what is owed; payments are an
+    // append-only ledger (initial + each adjustment payment); refunds return money out.
+    public List<OrderAdjustment> Adjustments { get; set; } = new();
+    public List<OrderPayment> Payments { get; set; } = new();
+    public List<OrderRefund> Refunds { get; set; } = new();
 }
 
 /// <summary>A snapshot of the purchased product at the moment of ordering.</summary>

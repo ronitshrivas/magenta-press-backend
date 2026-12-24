@@ -36,6 +36,25 @@ public static class CommerceRules
     /// <summary>True when a country counts as domestic (India).</summary>
     public static bool IsDomestic(string? country) => NormalizeCountry(country) == "IN";
 
+    /// <summary>
+    /// The checkout currency for a destination country: USD for international orders, INR for
+    /// domestic (India). This is the single rule that decides which currency an order is placed in.
+    /// </summary>
+    public static string CurrencyForCountry(string? country) => IsDomestic(country) ? "INR" : "USD";
+
+    /// <summary>
+    /// Resolve a book's unit price, in minor units, for the requested order currency. For USD it
+    /// uses the book's USD price when set, and otherwise falls back to the INR minor price so a
+    /// book without an explicit USD price is still purchasable internationally. (Admins should set
+    /// real USD prices; the fallback only prevents a hard failure.)
+    /// </summary>
+    public static int UnitPriceMinorFor(string currency, int priceMinorInr, int? priceMinorUsd)
+    {
+        if (string.Equals(currency, "USD", StringComparison.OrdinalIgnoreCase))
+            return priceMinorUsd ?? priceMinorInr;
+        return priceMinorInr;
+    }
+
     /// <summary>A quantity is valid when it is a whole number in [1, 10] and, if inventory is
     /// tracked, does not exceed available stock.</summary>
     public static bool ValidQuantity(int quantity, int? stock, bool trackInventory)
@@ -48,12 +67,17 @@ public static class CommerceRules
     // Allowed order-status transitions, matching the storefront state machine.
     private static readonly Dictionary<OrderStatus, OrderStatus[]> Transitions = new()
     {
-        [OrderStatus.PaymentPending] = new[] { OrderStatus.Confirmed, OrderStatus.Cancelled },
-        [OrderStatus.Confirmed]      = new[] { OrderStatus.Processing, OrderStatus.Cancelled },
-        [OrderStatus.Processing]     = new[] { OrderStatus.Shipped, OrderStatus.Cancelled },
-        [OrderStatus.Shipped]        = new[] { OrderStatus.Delivered },
-        [OrderStatus.Delivered]      = Array.Empty<OrderStatus>(),
-        [OrderStatus.Cancelled]      = Array.Empty<OrderStatus>()
+        [OrderStatus.PaymentPending]            = new[] { OrderStatus.Confirmed, OrderStatus.Cancelled },
+        [OrderStatus.Confirmed]                 = new[] { OrderStatus.Processing, OrderStatus.Cancelled },
+        // From Processing an order either waits on an adjustment payment, goes straight to
+        // ready-for-dispatch (no adjustment, or adjustment already settled), or is cancelled.
+        [OrderStatus.Processing]                = new[] { OrderStatus.AwaitingAdjustmentPayment, OrderStatus.ReadyForDispatch, OrderStatus.Shipped, OrderStatus.Cancelled },
+        // Once the outstanding balance is settled the order becomes ready for dispatch.
+        [OrderStatus.AwaitingAdjustmentPayment] = new[] { OrderStatus.ReadyForDispatch, OrderStatus.Cancelled },
+        [OrderStatus.ReadyForDispatch]          = new[] { OrderStatus.Shipped, OrderStatus.Cancelled },
+        [OrderStatus.Shipped]                   = new[] { OrderStatus.Delivered },
+        [OrderStatus.Delivered]                 = Array.Empty<OrderStatus>(),
+        [OrderStatus.Cancelled]                 = Array.Empty<OrderStatus>()
     };
 
     public static bool CanTransitionOrder(OrderStatus from, OrderStatus to)
