@@ -12,11 +12,13 @@ namespace MagentaPress.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _auth;
+    private readonly IOtpService _otp;
     private readonly ICurrentUser _current;
 
-    public AuthController(IAuthService auth, ICurrentUser current)
+    public AuthController(IAuthService auth, IOtpService otp, ICurrentUser current)
     {
         _auth = auth;
+        _otp = otp;
         _current = current;
     }
 
@@ -29,6 +31,39 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest req, CancellationToken ct)
         => Ok(await _auth.LoginAsync(req, ct));
+
+    /// <summary>Request a password-reset email. Always returns 200 (never reveals whether the
+    /// email is registered).</summary>
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest req, CancellationToken ct)
+    {
+        await _auth.ForgotPasswordAsync(req.Email, ct);
+        return Ok(new { message = "If an account exists for that email, a reset link has been sent." });
+    }
+
+    /// <summary>Complete a password reset using the token from the emailed link.</summary>
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest req, CancellationToken ct)
+    {
+        await _auth.ResetPasswordAsync(req.Token, req.NewPassword, ct);
+        return Ok(new { message = "Your password has been reset. Please sign in with your new password." });
+    }
+
+    /// <summary>Send a one-time passcode to the given email for the given purpose.</summary>
+    [HttpPost("request-otp")]
+    public async Task<IActionResult> RequestOtp(RequestOtpRequest req, CancellationToken ct)
+    {
+        await _otp.RequestAsync(req.Email, req.Purpose, ct);
+        return Ok(new { message = "If an account exists for that email, a code has been sent." });
+    }
+
+    /// <summary>Verify a one-time passcode.</summary>
+    [HttpPost("verify-otp")]
+    public async Task<ActionResult<OtpVerifiedResponse>> VerifyOtp(VerifyOtpRequest req, CancellationToken ct)
+    {
+        var ok = await _otp.VerifyAsync(req.Email, req.Purpose, req.Code, ct);
+        return Ok(new OtpVerifiedResponse { Verified = ok, Purpose = req.Purpose });
+    }
 
     /// <summary>Exchange a valid refresh token for a fresh token pair (rotating refresh tokens).</summary>
     [HttpPost("refresh")]

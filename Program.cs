@@ -25,6 +25,7 @@ builder.Services.Configure<DownloadOptions>(config.GetSection(DownloadOptions.Se
 builder.Services.Configure<SeedOptions>(config.GetSection(SeedOptions.SectionName));
 builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailOptions>(config.GetSection(MagentaPress.Infrastructure.Email.EmailOptions.SectionName));
 builder.Services.Configure<AdjustmentOptions>(config.GetSection(AdjustmentOptions.SectionName));
+builder.Services.Configure<AuthEmailOptions>(config.GetSection(AuthEmailOptions.SectionName));
 
 // ----------------------------------------------------------------------------
 // Database. Provider is chosen by config, but a DATABASE_URL environment variable
@@ -172,6 +173,7 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<IAuditService, AuditService>();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IOtpService, OtpService>();
 builder.Services.AddScoped<ICatalogueService, CatalogueService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IWishlistService, WishlistService>();

@@ -1,11 +1,15 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using MagentaPress.Data;
 using MagentaPress.Domain.Entities;
 using MagentaPress.Domain.Enums;
 using MagentaPress.Dtos.Auth;
 using MagentaPress.Infrastructure;
 using MagentaPress.Infrastructure.Auth;
+using MagentaPress.Infrastructure.Email;
 
 namespace MagentaPress.Services;
 
@@ -18,6 +22,8 @@ public interface IAuthService
     Task<UserProfileDto> GetProfileAsync(string userId, CancellationToken ct = default);
     Task<UserProfileDto> UpdateProfileAsync(string userId, UpdateProfileRequest req, CancellationToken ct = default);
     Task ChangePasswordAsync(string userId, ChangePasswordRequest req, CancellationToken ct = default);
+    Task ForgotPasswordAsync(string email, CancellationToken ct = default);
+    Task ResetPasswordAsync(string rawToken, string newPassword, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -29,12 +35,19 @@ public class AuthService : IAuthService
     private readonly UserManager<AppUser> _users;
     private readonly ITokenService _tokens;
     private readonly AppDbContext _db;
+    private readonly IEmailSender _email;
+    private readonly AuthEmailOptions _authOpt;
+    private readonly ILogger<AuthService> _log;
 
-    public AuthService(UserManager<AppUser> users, ITokenService tokens, AppDbContext db)
+    public AuthService(UserManager<AppUser> users, ITokenService tokens, AppDbContext db,
+        IEmailSender email, IOptions<AuthEmailOptions> authOpt, ILogger<AuthService> log)
     {
         _users = users;
         _tokens = tokens;
         _db = db;
+        _email = email;
+        _authOpt = authOpt.Value;
+        _log = log;
     }
 
     public async Task<AuthResponse> RegisterAsync(RegisterRequest req, CancellationToken ct = default)
@@ -53,6 +66,10 @@ public class AuthService : IAuthService
         var result = await _users.CreateAsync(user, req.Password);
         if (!result.Succeeded)
             throw AppException.Validation(string.Join("; ", result.Errors.Select(e => e.Description)));
+
+        // Send a welcome email (best-effort; never fails the signup if email is down).
+        if (_authOpt.SendWelcomeEmail)
+            await SafeSendWelcomeAsync(user, ct);
 
         return await IssueAsync(user, ct);
     }
@@ -122,7 +139,92 @@ public class AuthService : IAuthService
         await _db.SaveChangesAsync(ct);
     }
 
-    private async Task<AuthResponse> IssueAsync(AppUser user, CancellationToken ct)
+    public async Task ForgotPasswordAsync(string email, CancellationToken ct = default)
+    {
+        var user = await _users.FindByEmailAsync(email);
+        // Always behave the same whether or not the account exists (no account enumeration).
+        if (user is null)
+        {
+            _log.LogInformation("Forgot-password requested for unknown email (no action).");
+            return;
+        }
+
+        // Invalidate any outstanding reset tokens for this user, then issue a fresh one.
+        var outstanding = await _db.PasswordResetTokens
+            .Where(t => t.UserId == user.Id && t.UsedAt == null)
+            .ToListAsync(ct);
+        foreach (var t in outstanding) t.UsedAt = DateTime.UtcNow;
+
+        var rawToken = GenerateUrlToken();
+        _db.PasswordResetTokens.Add(new PasswordResetToken
+        {
+            UserId = user.Id,
+            TokenHash = Sha256Hex(rawToken),
+            ExpiresAt = DateTime.UtcNow.AddMinutes(_authOpt.ResetTokenExpiryMinutes)
+        });
+        await _db.SaveChangesAsync(ct);
+
+        var url = $"{_authOpt.FrontendBaseUrl.TrimEnd('/')}{_authOpt.ResetPasswordPath}?token={rawToken}";
+        var (subject, html) = EmailTemplates.PasswordReset(user.DisplayName, url, _authOpt.ResetTokenExpiryMinutes);
+        await _email.SendAsync(user.Email!, subject, html, ct);
+        _log.LogInformation("Password-reset email sent to user {UserId}", user.Id);
+    }
+
+    public async Task ResetPasswordAsync(string rawToken, string newPassword, CancellationToken ct = default)
+    {
+        var hash = Sha256Hex(rawToken);
+        var token = await _db.PasswordResetTokens.Include(t => t.User)
+            .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
+
+        if (token is null || !token.IsUsable || token.User is null)
+            throw AppException.Validation("This password-reset link is invalid or has expired.");
+
+        // Set the new password without needing Identity's DataProtection token provider (its keys
+        // are not persisted across redeploys). Our own PasswordResetToken already authorized this.
+        // Validate the new password against the configured rules first, then swap it in.
+        foreach (var validator in _users.PasswordValidators)
+        {
+            var check = await validator.ValidateAsync(_users, token.User, newPassword);
+            if (!check.Succeeded)
+                throw AppException.Validation(string.Join("; ", check.Errors.Select(e => e.Description)));
+        }
+        await _users.RemovePasswordAsync(token.User);
+        var result = await _users.AddPasswordAsync(token.User, newPassword);
+        if (!result.Succeeded)
+            throw AppException.Validation(string.Join("; ", result.Errors.Select(e => e.Description)));
+
+        token.UsedAt = DateTime.UtcNow;
+
+        // Revoke all refresh tokens so existing sessions are logged out after a reset.
+        await _db.RefreshTokens.Where(t => t.UserId == token.UserId && t.RevokedAt == null)
+            .ForEachAsync(t => t.RevokedAt = DateTime.UtcNow, ct);
+        await _db.SaveChangesAsync(ct);
+        _log.LogInformation("Password reset completed for user {UserId}", token.UserId);
+    }
+
+    private async Task SafeSendWelcomeAsync(AppUser user, CancellationToken ct)
+    {
+        try
+        {
+            var (subject, html) = EmailTemplates.Welcome(user.DisplayName);
+            await _email.SendAsync(user.Email!, subject, html, ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Welcome email failed for {UserId} (non-fatal).", user.Id);
+        }
+    }
+
+    private static string GenerateUrlToken()
+        => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+
+    private static string Sha256Hex(string value)
+    {
+        using var sha = SHA256.Create();
+        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+    }
+
+        private async Task<AuthResponse> IssueAsync(AppUser user, CancellationToken ct)
     {
         var issued = _tokens.Issue(user);
         _db.RefreshTokens.Add(new RefreshToken

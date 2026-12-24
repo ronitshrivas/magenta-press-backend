@@ -59,3 +59,38 @@ public class UpdateProfileRequest
     [MaxLength(120)] public string? DisplayName { get; set; }
     [MaxLength(30)]  public string? Phone { get; set; }
 }
+
+// ---------- Password reset ----------
+public class ForgotPasswordRequest
+{
+    [Required, EmailAddress, MaxLength(256)] public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordRequest
+{
+    [Required] public string Token { get; set; } = string.Empty;
+    [Required, MinLength(8), MaxLength(128)] public string NewPassword { get; set; } = string.Empty;
+}
+
+// ---------- OTP ----------
+public class RequestOtpRequest
+{
+    [Required, EmailAddress, MaxLength(256)] public string Email { get; set; } = string.Empty;
+
+    /// <summary>"login" | "email_verification" | "password_reset". Defaults to email_verification.</summary>
+    [MaxLength(40)] public string Purpose { get; set; } = "email_verification";
+}
+
+public class VerifyOtpRequest
+{
+    [Required, EmailAddress, MaxLength(256)] public string Email { get; set; } = string.Empty;
+    [Required, MaxLength(40)] public string Purpose { get; set; } = "email_verification";
+    [Required, RegularExpression("^[0-9]{6}$", ErrorMessage = "The code must be 6 digits.")]
+    public string Code { get; set; } = string.Empty;
+}
+
+public class OtpVerifiedResponse
+{
+    public bool Verified { get; set; }
+    public string Purpose { get; set; } = string.Empty;
+}

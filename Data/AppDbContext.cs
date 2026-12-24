@@ -44,6 +44,8 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+    public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
 
     // News/blog, newsletter, and product engagement.
     public DbSet<NewsPost> NewsPosts => Set<NewsPost>();

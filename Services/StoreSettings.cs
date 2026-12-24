@@ -38,3 +38,26 @@ public class DownloadOptions
     public const string SectionName = "Downloads";
     public int TicketLifetimeSeconds { get; set; } = 60;
 }
+
+
+/// <summary>Options for auth-related emails and tokens (password reset, OTP, welcome).
+/// Bound from the "Auth" config section (env vars Auth__*).</summary>
+public class AuthEmailOptions
+{
+    public const string SectionName = "Auth";
+
+    /// <summary>Storefront base URL used to build the password-reset link. No trailing slash.</summary>
+    public string FrontendBaseUrl { get; set; } = "http://localhost:3000";
+
+    /// <summary>Path on the storefront that handles the reset token (token appended as ?token=).</summary>
+    public string ResetPasswordPath { get; set; } = "/reset-password";
+
+    public int ResetTokenExpiryMinutes { get; set; } = 15;
+
+    public int OtpExpiryMinutes { get; set; } = 10;
+    public int OtpMaxAttempts { get; set; } = 5;
+    public int OtpResendCooldownSeconds { get; set; } = 60;
+
+    /// <summary>Send a welcome email when a customer registers.</summary>
+    public bool SendWelcomeEmail { get; set; } = true;
+}

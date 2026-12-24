@@ -55,6 +55,9 @@ services:
       # Storefront base URL used to build the secure "pay outstanding balance" link emailed to
       # international customers after a shipping adjustment is raised.
       Adjustments__PaymentBaseUrl: ${ADJUSTMENT_PAYMENT_BASE_URL:-https://www.magentapress.in}
+      # Password-reset / OTP / welcome-email settings. Reset links point here.
+      Auth__FrontendBaseUrl: ${AUTH_FRONTEND_BASE_URL:-https://www.magentapress.in}
+      Auth__ResetPasswordPath: ${AUTH_RESET_PASSWORD_PATH:-/reset-password}
     ports:
       - "5005:8080"              # host:container — reverse-proxy or firewall in front of this
     volumes:
