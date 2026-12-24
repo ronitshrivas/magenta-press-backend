@@ -46,6 +46,12 @@ public class SmtpEmailSender : IEmailSender
 
             using var client = new SmtpClient(_opt.Host, _opt.Port)
             {
+                // Order matters for System.Net.Mail: force Network delivery and disable default
+                // credentials BEFORE assigning Credentials, otherwise the client can send MAIL FROM
+                // before authenticating and relays like Brevo reject it with
+                // "5.7.0 Please authenticate first".
+                DeliveryMethod = SmtpDeliveryMethod.Network,
+                UseDefaultCredentials = false,
                 EnableSsl = _opt.UseStartTls,
                 Credentials = new NetworkCredential(_opt.Username, _opt.Password)
             };
