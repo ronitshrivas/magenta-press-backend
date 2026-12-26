@@ -213,6 +213,10 @@ builder.Services.AddSingleton<MagentaPress.Infrastructure.Email.INewsletterNotif
 
 var app = builder.Build();
 
+// Make the email image base URL available to the static EmailTemplates helper.
+MagentaPress.Infrastructure.Email.EmailTemplates.AssetBaseUrl =
+    config.GetSection(MagentaPress.Infrastructure.Email.EmailOptions.SectionName)["AssetBaseUrl"] ?? "";
+
 // ----------------------------------------------------------------------------
 // Migrate + seed at startup.
 // ----------------------------------------------------------------------------

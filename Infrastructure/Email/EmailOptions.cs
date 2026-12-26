@@ -20,5 +20,10 @@ public class EmailOptions
     // Base URL used to build links in emails (e.g. the unsubscribe link). No trailing slash.
     public string SiteBaseUrl { get; set; } = "https://www.magentapress.in";
 
+    // Public base URL where email image assets (logo, Sri M portrait, book covers) are served.
+    // The backend serves its uploads folder at /uploads, so point this at the email subfolder,
+    // e.g. https://api.mybaato.com/uploads/email . Leave blank to render emails without images.
+    public string AssetBaseUrl { get; set; } = "";
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Host);
 }

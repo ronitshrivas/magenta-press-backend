@@ -52,6 +52,9 @@ services:
       Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@magentapress.in}
       Email__FromName: ${EMAIL_FROM_NAME:-Magenta Press}
       Email__SiteBaseUrl: ${EMAIL_SITE_BASE_URL:-https://www.magentapress.in}
+      # Public base URL for email image assets (served from the backend uploads volume at
+      # /uploads/email). Leave blank for a clean text-only email design.
+      Email__AssetBaseUrl: ${EMAIL_ASSET_BASE_URL:-}
       # Storefront base URL used to build the secure "pay outstanding balance" link emailed to
       # international customers after a shipping adjustment is raised.
       Adjustments__PaymentBaseUrl: ${ADJUSTMENT_PAYMENT_BASE_URL:-https://www.magentapress.in}

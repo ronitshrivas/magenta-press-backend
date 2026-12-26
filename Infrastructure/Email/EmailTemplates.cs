@@ -19,6 +19,43 @@ public static class EmailTemplates
     private const string Line = "#efe7ec";
     private const string SiteLabel = "www.mybaato.com";
 
+    /// <summary>Public base URL for email images (logo, portrait, book covers). Set once at startup
+    /// from EmailOptions.AssetBaseUrl. When empty, image sections are omitted and the emails render
+    /// as a clean text-only design. Example: https://api.mybaato.com/uploads/email</summary>
+    public static string AssetBaseUrl { get; set; } = "";
+
+    private static bool HasAssets => !string.IsNullOrWhiteSpace(AssetBaseUrl);
+    private static string Asset(string file) => $"{AssetBaseUrl.TrimEnd('/')}/{file}";
+
+    /// <summary>Optional portrait band ("Every story has a beginning"), shown only when assets exist.</summary>
+    private static string PortraitBand() => !HasAssets ? "" : $@"
+<tr><td style=""padding:0 36px 8px;"">
+  <table role=""presentation"" width=""100%"" cellpadding=""0"" cellspacing=""0""><tr>
+    <td style=""vertical-align:middle;width:58%;"">
+      <div style=""color:{Accent};font-size:11px;letter-spacing:2px;margin-bottom:8px;"">A PAGE BEYOND THE CODE</div>
+      <div style=""font-size:22px;color:{BrandDark};font-weight:700;line-height:1.2;"">Every story has<br>a <em style=""color:{Accent};"">beginning.</em></div>
+      <div style=""font-size:13px;color:{Muted};margin-top:10px;line-height:1.5;"">Thank you for being part of Magenta Press. A world of ideas and reflection awaits.</div>
+    </td>
+    <td style=""vertical-align:middle;width:42%;text-align:right;"">
+      <img src=""{Asset("sri-m.jpg")}"" alt="""" width=""150"" style=""width:150px;max-width:100%;border-radius:12px;"">
+    </td>
+  </tr></table>
+</td></tr>";
+
+    /// <summary>Optional book-covers row ("Stories of Discovery"), shown only when assets exist.</summary>
+    private static string BooksBand() => !HasAssets ? "" : $@"
+<tr><td style=""padding:8px 36px 28px;text-align:center;"">
+  <div style=""color:{Accent};font-size:11px;letter-spacing:2px;margin-bottom:6px;"">STORIES OF DISCOVERY</div>
+  <div style=""font-size:18px;color:{BrandDark};font-weight:700;margin-bottom:16px;"">Explore the world within.</div>
+  <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" style=""margin:0 auto;""><tr>
+    <td style=""padding:0 5px;""><img src=""{Asset("book-1.jpg")}"" alt="""" width=""84"" style=""width:84px;border-radius:6px;""></td>
+    <td style=""padding:0 5px;""><img src=""{Asset("book-2.jpg")}"" alt="""" width=""84"" style=""width:84px;border-radius:6px;""></td>
+    <td style=""padding:0 5px;""><img src=""{Asset("book-3.jpg")}"" alt="""" width=""84"" style=""width:84px;border-radius:6px;""></td>
+    <td style=""padding:0 5px;""><img src=""{Asset("book-4.jpg")}"" alt="""" width=""84"" style=""width:84px;border-radius:6px;""></td>
+  </tr></table>
+</td></tr>";
+
+
     // ---------------------------------------------------------------------
     // Shared shell: header wordmark, content slot, a reflective quote band,
     // and a maroon footer. innerHtml is the per-email content.
@@ -49,6 +86,8 @@ public static class EmailTemplates
         <!-- Content -->
         <tr><td style=""padding:32px 36px;font-size:15px;line-height:1.6;"">{innerHtml}</td></tr>
 
+        {PortraitBand()}
+        {BooksBand()}
         {(withQuote ? QuoteBand() : "")}
 
         <!-- Footer -->
