@@ -4,7 +4,9 @@ using MagentaPress.Domain.Entities;
 using MagentaPress.Domain.Enums;
 using MagentaPress.Dtos.Admin;
 using MagentaPress.Dtos.Commerce;
+using Microsoft.Extensions.Options;
 using MagentaPress.Infrastructure;
+using MagentaPress.Infrastructure.Email;
 
 namespace MagentaPress.Services;
 
@@ -24,7 +26,12 @@ public class AdminOrderService : IAdminOrderService
 {
     private readonly AppDbContext _db;
     private readonly IAuditService _audit;
-    public AdminOrderService(AppDbContext db, IAuditService audit) { _db = db; _audit = audit; }
+    private readonly IEmailSender _email;
+    private readonly AdjustmentOptions _opt;
+    private readonly ILogger<AdminOrderService> _log;
+    public AdminOrderService(AppDbContext db, IAuditService audit, IEmailSender email,
+        IOptions<AdjustmentOptions> opt, ILogger<AdminOrderService> log)
+    { _db = db; _audit = audit; _email = email; _opt = opt.Value; _log = log; }
 
     public async Task<IReadOnlyList<OrderDto>> ListAsync(string? status, int limit, CancellationToken ct = default)
     {
@@ -48,6 +55,7 @@ public class AdminOrderService : IAdminOrderService
         return await strategy.ExecuteAsync(async () =>
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var shippedNow = false;
 
             var order = await _db.Orders.Include(o => o.Items)
                 .Include(o => o.Adjustments)
@@ -93,6 +101,7 @@ public class AdminOrderService : IAdminOrderService
                     order.InventoryReserved = false;
                 }
 
+                if (to == OrderStatus.Shipped) shippedNow = true;
                 order.StatusHistory.Add(new OrderStatusHistory { From = order.Status, To = to, Actor = actor });
                 order.Status = to;
             }
@@ -107,6 +116,25 @@ public class AdminOrderService : IAdminOrderService
 
             await _audit.WriteAsync(actor, "order.updated", $"orders/{order.Id}",
                 new { fields = string.Join(",", ChangedFields(patch)) }, ct);
+
+            // Notify the customer that their order has shipped (best-effort; never fails the update).
+            if (shippedNow)
+            {
+                try
+                {
+                    var tracking = order.TrackingCode ?? "";
+                    // If the tracking code is a full URL, use it as the link; otherwise no link.
+                    var trackingUrl = tracking.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? tracking : "";
+                    var trackingNumber = trackingUrl.Length > 0 ? "See tracking link" : tracking;
+                    var (subject, html) = EmailTemplates.OrderShipped(
+                        order.Address.FullName, order.Id, "Courier", trackingNumber, trackingUrl);
+                    await _email.SendAsync(order.Email, subject, html, ct);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "Shipped email failed for order {OrderId} (non-fatal).", order.Id);
+                }
+            }
 
             return OrderService.ToDto(order);
         });

@@ -5,6 +5,7 @@ using MagentaPress.Domain.Entities;
 using MagentaPress.Domain.Enums;
 using MagentaPress.Dtos.Commerce;
 using MagentaPress.Infrastructure;
+using MagentaPress.Infrastructure.Email;
 
 namespace MagentaPress.Services;
 
@@ -30,14 +31,20 @@ public class OrderService : IOrderService
     private readonly StoreSettingsOptions _store;
     private readonly IAuditService _audit;
     private readonly IShippingZoneService _zones;
+    private readonly IEmailSender _email;
+    private readonly AdjustmentOptions _adjOpt;
+    private readonly ILogger<OrderService> _log;
 
-    public OrderService(AppDbContext db, IPaymentProvider payments, IOptions<StoreSettingsOptions> store, IAuditService audit, IShippingZoneService zones)
+    public OrderService(AppDbContext db, IPaymentProvider payments, IOptions<StoreSettingsOptions> store, IAuditService audit, IShippingZoneService zones, IEmailSender email, IOptions<AdjustmentOptions> adjOpt, ILogger<OrderService> log)
     {
         _db = db;
         _payments = payments;
         _store = store.Value;
         _audit = audit;
         _zones = zones;
+        _email = email;
+        _adjOpt = adjOpt.Value;
+        _log = log;
     }
 
     // Resolve active shipping settings: DB row if present, otherwise config defaults.
@@ -222,6 +229,11 @@ public class OrderService : IOrderService
             await _audit.WriteAsync(userId, "order.created", $"orders/{order.Id}",
                 new { total = order.TotalMinor, status = order.Status.ToString() }, ct);
 
+            // If payment already succeeded (test provider / sync capture), email the confirmation now.
+            // For Razorpay the confirmation is sent from the webhook when capture is verified.
+            if (order.PaymentStatus == PaymentStatus.Succeeded)
+                await SendPaymentConfirmedAsync(order, ct);
+
             return ToDto(order);
         });
     }
@@ -291,7 +303,25 @@ public class OrderService : IOrderService
         throw AppException.Validation("A shipping address is required.");
     }
 
-    internal static OrderDto ToDto(Order o) => new()
+    /// <summary>Send the payment-confirmed receipt email (best-effort; never throws).</summary>
+    private async Task SendPaymentConfirmedAsync(Order order, CancellationToken ct)
+    {
+        try
+        {
+            var items = order.Items.Select(i => (i.Title, i.Quantity)).ToList();
+            var orderUrl = $"{_adjOpt.PaymentBaseUrl.TrimEnd('/')}/orders/{order.Id}";
+            var (subject, html) = EmailTemplates.PaymentConfirmed(
+                order.Address.FullName, order.Id, order.TotalMinor, order.Currency,
+                items, _store.DeliveryEstimate, orderUrl);
+            await _email.SendAsync(order.Email, subject, html, ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Payment-confirmed email failed for order {OrderId} (non-fatal).", order.Id);
+        }
+    }
+
+        internal static OrderDto ToDto(Order o) => new()
     {
         Id = o.Id, Email = o.Email, SubtotalMinor = o.SubtotalMinor, ShippingMinor = o.ShippingMinor,
         TotalMinor = o.TotalMinor, OriginalTotalMinor = o.OriginalTotalMinor == 0 ? o.TotalMinor : o.OriginalTotalMinor,

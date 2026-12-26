@@ -391,17 +391,8 @@ public class AdjustmentService : IAdjustmentService
     private async Task SendPaymentRequestEmailAsync(Order order, OrderAdjustment adj, CancellationToken ct)
     {
         var link = $"{_opt.PaymentBaseUrl.TrimEnd('/')}/orders/pay?token={adj.PaymentToken}";
-        var amount = FormatMoney(adj.AmountMinor, order.Currency);
-        var subject = $"Action needed: shipping adjustment for your Magenta Press order";
-        var html =
-            $"<p>Dear Reader,</p>" +
-            $"<p>After verifying the shipping cost for your Magenta Press order <strong>{order.Id}</strong>, " +
-            $"an additional amount of <strong>{amount}</strong> is required to complete dispatch.</p>" +
-            $"<p><strong>Reason:</strong> {System.Net.WebUtility.HtmlEncode(adj.Reason)}</p>" +
-            $"<p>Please settle the outstanding balance using the secure link below:</p>" +
-            $"<p><a href=\"{link}\">Pay outstanding balance ({amount})</a></p>" +
-            $"<p>Your order will be dispatched as soon as this payment is received.</p>" +
-            $"<p>Thank you for shopping with Magenta Press.</p>";
+        var (subject, html) = EmailTemplates.PaymentAdjustment(
+            order.Address.FullName, order.Id, adj.AmountMinor, order.Currency, adj.Reason, link);
 
         await _email.SendAsync(order.Email, subject, html, ct);
         _log.LogInformation("Adjustment payment request emailed for order {OrderId}, adjustment {AdjId}", order.Id, adj.Id);
