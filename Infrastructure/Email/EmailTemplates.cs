@@ -60,7 +60,7 @@ public static class EmailTemplates
     // Shared shell: header wordmark, content slot, a reflective quote band,
     // and a maroon footer. innerHtml is the per-email content.
     // ---------------------------------------------------------------------
-    private static string Shell(string innerHtml, bool withQuote = true) => $@"
+    private static string Shell(string innerHtml, bool withQuote = true, bool withImages = false) => $@"
 <!DOCTYPE html>
 <html>
 <head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1.0""></head>
@@ -86,8 +86,8 @@ public static class EmailTemplates
         <!-- Content -->
         <tr><td style=""padding:32px 36px;font-size:15px;line-height:1.6;"">{innerHtml}</td></tr>
 
-        {PortraitBand()}
-        {BooksBand()}
+        {(withImages ? PortraitBand() : "")}
+        {(withImages ? BooksBand() : "")}
         {(withQuote ? QuoteBand() : "")}
 
         <!-- Footer -->
@@ -206,7 +206,7 @@ Choose a new password using the button below. This link expires in {expiryMinute
 </div>
 <p style=""margin:0;text-align:center;color:{Muted};font-size:13px;"">&#9201; Expires in <strong style=""color:{Ink};"">{expiryMinutes} minutes</strong></p>
 <p style=""margin:6px 0 0;text-align:center;color:{Muted};font-size:12px;"">Only enter this code on Magenta Press. Never share it with anyone.</p>";
-        return ("Your Magenta Press verification code", Shell(body));
+        return ("Your Magenta Press verification code", Shell(body, withImages: true));
     }
 
     // =====================================================================
