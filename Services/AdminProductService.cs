@@ -80,7 +80,9 @@ public class AdminProductService : IAdminProductService
         book.Binding = req.Binding; book.Type = req.Type; book.CategoryId = req.Category;
         book.CategoryPath = req.CategoryPath; book.Collection = req.Collection; book.Series = req.Series;
         book.SeriesCode = req.SeriesCode; book.Language = req.Language; book.Currency = req.Currency;
-        book.Price = req.Price; book.PriceMinor = req.PriceMinor; book.Mrp = req.Mrp; book.Sku = req.Sku;
+        book.Price = req.Price; book.PriceMinor = req.PriceMinor;
+        book.PriceUsd = req.PriceUsd; book.PriceMinorUsd = req.PriceMinorUsd;
+        book.Mrp = req.Mrp; book.Sku = req.Sku;
         book.ProductCode = req.ProductCode; book.Availability = req.Availability; book.Stock = req.Stock;
         book.TrackInventory = req.TrackInventory; book.ShippingNote = req.ShippingNote;
         book.SourceImages = req.SourceImages; book.Image = req.Image; book.BackImage = req.BackImage; book.Images = req.Images;
@@ -129,7 +131,8 @@ public class AdminProductService : IAdminProductService
     private static BookDetailDto Map(Book b) => new()
     {
         Id = b.Id, Slug = b.Slug, Title = b.Title, Author = b.Author, ShortDescription = b.ShortDescription,
-        Language = b.Language, Image = b.Image, BackImage = b.BackImage, Price = b.Price, PriceMinor = b.PriceMinor, Currency = b.Currency,
+        Language = b.Language, Image = b.Image, BackImage = b.BackImage, Price = b.Price, PriceMinor = b.PriceMinor,
+        PriceUsd = b.PriceUsd, PriceMinorUsd = b.PriceMinorUsd, Currency = b.Currency,
         Availability = b.Availability, Stock = b.Stock, TrackInventory = b.TrackInventory, Category = b.CategoryId,
         Series = b.Series, Featured = b.Featured, Type = b.Type, Description = b.Description, Publisher = b.Publisher,
         Isbn10 = b.Isbn10, Isbn13 = b.Isbn13, Edition = b.Edition, Pages = b.Pages, Binding = b.Binding,

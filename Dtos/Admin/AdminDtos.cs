@@ -29,6 +29,10 @@ public class AdminBookUpsertRequest
     public string Currency { get; set; } = "INR";
     [Range(0, double.MaxValue)] public decimal Price { get; set; }
     [Range(0, int.MaxValue)] public int PriceMinor { get; set; }
+    // Optional USD price for international orders. Price is major units (e.g. 5.00);
+    // PriceMinorUsd is cents (e.g. 500). Leave null to fall back to the INR price for USD orders.
+    [Range(0, double.MaxValue)] public decimal? PriceUsd { get; set; }
+    [Range(0, int.MaxValue)] public int? PriceMinorUsd { get; set; }
     public decimal? Mrp { get; set; }
     [MaxLength(100)] public string Sku { get; set; } = string.Empty;
     [MaxLength(100)] public string ProductCode { get; set; } = string.Empty;

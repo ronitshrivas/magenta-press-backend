@@ -15,6 +15,9 @@ public class BookSummaryDto
     public string BackImage { get; set; } = string.Empty;
     public decimal Price { get; set; }
     public int PriceMinor { get; set; }
+    // Optional USD price (null when not set; USD orders then fall back to the INR price).
+    public decimal? PriceUsd { get; set; }
+    public int? PriceMinorUsd { get; set; }
     public string Currency { get; set; } = "INR";
     public string CurrencySymbol { get; set; } = "₹"; // ₹ for INR, $ for USD
     public Availability Availability { get; set; }
