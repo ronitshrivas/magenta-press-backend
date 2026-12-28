@@ -94,3 +94,11 @@ public class OtpVerifiedResponse
     public bool Verified { get; set; }
     public string Purpose { get; set; } = string.Empty;
 }
+
+
+// ---------- Google Sign-In ----------
+public class GoogleSignInRequest
+{
+    /// <summary>The Google ID token (JWT) obtained client-side from Google Identity Services.</summary>
+    [Required] public string IdToken { get; set; } = string.Empty;
+}

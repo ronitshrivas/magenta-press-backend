@@ -24,6 +24,7 @@ public interface IAuthService
     Task ChangePasswordAsync(string userId, ChangePasswordRequest req, CancellationToken ct = default);
     Task ForgotPasswordAsync(string email, CancellationToken ct = default);
     Task ResetPasswordAsync(string rawToken, string newPassword, CancellationToken ct = default);
+    Task<AuthResponse> GoogleSignInAsync(string idToken, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -39,14 +40,17 @@ public class AuthService : IAuthService
     private readonly AuthEmailOptions _authOpt;
     private readonly ILogger<AuthService> _log;
 
+    private readonly GoogleAuthOptions _googleOpt;
+
     public AuthService(UserManager<AppUser> users, ITokenService tokens, AppDbContext db,
-        IEmailSender email, IOptions<AuthEmailOptions> authOpt, ILogger<AuthService> log)
+        IEmailSender email, IOptions<AuthEmailOptions> authOpt, IOptions<GoogleAuthOptions> googleOpt, ILogger<AuthService> log)
     {
         _users = users;
         _tokens = tokens;
         _db = db;
         _email = email;
         _authOpt = authOpt.Value;
+        _googleOpt = googleOpt.Value;
         _log = log;
     }
 
@@ -238,6 +242,76 @@ public class AuthService : IAuthService
     {
         using var sha = SHA256.Create();
         return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+    }
+
+        public async Task<AuthResponse> GoogleSignInAsync(string idToken, CancellationToken ct = default)
+    {
+        if (_googleOpt.ClientIds.Count == 0)
+            throw AppException.Validation("Google Sign-In is not configured.");
+
+        // Verify the ID token with Google: checks signature against Google's public keys, expiry,
+        // issuer, and that the audience is one of our configured client IDs.
+        Google.Apis.Auth.GoogleJsonWebSignature.Payload payload;
+        try
+        {
+            payload = await Google.Apis.Auth.GoogleJsonWebSignature.ValidateAsync(idToken,
+                new Google.Apis.Auth.GoogleJsonWebSignature.ValidationSettings
+                {
+                    Audience = _googleOpt.ClientIds
+                });
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Google token validation failed.");
+            throw AppException.Unauthorized("Invalid Google sign-in token.");
+        }
+
+        if (string.IsNullOrWhiteSpace(payload.Email))
+            throw AppException.Unauthorized("Google account has no email.");
+        if (_googleOpt.RequireVerifiedEmail && payload.EmailVerified != true)
+            throw AppException.Unauthorized("Your Google email is not verified.");
+
+        var email = payload.Email.Trim();
+        var user = await _users.FindByEmailAsync(email);
+
+        if (user is null)
+        {
+            // New Google user: create a passwordless account linked to the Google identity.
+            user = new AppUser
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true,
+                DisplayName = string.IsNullOrWhiteSpace(payload.Name) ? email : payload.Name,
+                GoogleId = payload.Subject
+            };
+            var created = await _users.CreateAsync(user);
+            if (!created.Succeeded)
+                throw AppException.Validation(string.Join("; ", created.Errors.Select(e => e.Description)));
+
+            // Welcome email (best-effort) for brand-new accounts.
+            try
+            {
+                var (subject, html) = EmailTemplates.Welcome(user.DisplayName);
+                await _email.SendAsync(user.Email!, subject, html, ct);
+            }
+            catch (Exception ex) { _log.LogWarning(ex, "Welcome email failed for Google sign-up {UserId}.", user.Id); }
+        }
+        else
+        {
+            // Existing account (possibly password-based): link it to this Google identity.
+            if (string.IsNullOrEmpty(user.GoogleId))
+            {
+                user.GoogleId = payload.Subject;
+                user.EmailConfirmed = true;
+                if (string.IsNullOrWhiteSpace(user.DisplayName) && !string.IsNullOrWhiteSpace(payload.Name))
+                    user.DisplayName = payload.Name;
+                await _users.UpdateAsync(user);
+            }
+        }
+
+        _log.LogInformation("Google sign-in for user {UserId}", user.Id);
+        return await IssueAsync(user, ct);
     }
 
         private async Task<AuthResponse> IssueAsync(AppUser user, CancellationToken ct)

@@ -61,3 +61,14 @@ public class AuthEmailOptions
     /// <summary>Send a welcome email when a customer registers.</summary>
     public bool SendWelcomeEmail { get; set; } = true;
 }
+
+
+/// <summary>Google Sign-In settings (env vars Google__*). ClientIds is the set of accepted OAuth
+/// client IDs (web/android/ios); a Google ID token is accepted only if its audience is one of these.</summary>
+public class GoogleAuthOptions
+{
+    public const string SectionName = "Google";
+    public List<string> ClientIds { get; set; } = new();
+    /// <summary>Require Google to have verified the email before accepting it.</summary>
+    public bool RequireVerifiedEmail { get; set; } = true;
+}

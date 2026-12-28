@@ -26,6 +26,7 @@ builder.Services.Configure<SeedOptions>(config.GetSection(SeedOptions.SectionNam
 builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailOptions>(config.GetSection(MagentaPress.Infrastructure.Email.EmailOptions.SectionName));
 builder.Services.Configure<AdjustmentOptions>(config.GetSection(AdjustmentOptions.SectionName));
 builder.Services.Configure<AuthEmailOptions>(config.GetSection(AuthEmailOptions.SectionName));
+builder.Services.Configure<GoogleAuthOptions>(config.GetSection(GoogleAuthOptions.SectionName));
 builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailBrandingOptions>(config.GetSection(MagentaPress.Infrastructure.Email.EmailBrandingOptions.SectionName));
 
 // ----------------------------------------------------------------------------

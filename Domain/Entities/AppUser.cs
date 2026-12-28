@@ -12,6 +12,10 @@ public class AppUser : IdentityUser
 {
     public string DisplayName { get; set; } = string.Empty;
 
+    // Set when the account is linked to a Google identity (the Google "sub" claim). Null for
+    // password-only accounts. Used to track and (optionally) require re-linking.
+    public string? GoogleId { get; set; }
+
     // The admin role, if any. Ordinary customers have null.
     public AdminRole? AdminRole { get; set; }
 

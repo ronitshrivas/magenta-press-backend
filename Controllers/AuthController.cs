@@ -32,6 +32,12 @@ public class AuthController : ControllerBase
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest req, CancellationToken ct)
         => Ok(await _auth.LoginAsync(req, ct));
 
+    /// <summary>Sign in (or sign up) with a Google ID token obtained client-side. Verifies the token
+    /// with Google, links/creates the account by email, and returns the usual token pair.</summary>
+    [HttpPost("google")]
+    public async Task<ActionResult<AuthResponse>> Google(GoogleSignInRequest req, CancellationToken ct)
+        => Ok(await _auth.GoogleSignInAsync(req.IdToken, ct));
+
     /// <summary>Request a password-reset email. Always returns 200 (never reveals whether the
     /// email is registered).</summary>
     [HttpPost("forgot-password")]
