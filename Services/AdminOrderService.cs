@@ -56,6 +56,8 @@ public class AdminOrderService : IAdminOrderService
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
             var shippedNow = false;
+            var deliveredNow = false;
+            var cancelledNow = false;
 
             var order = await _db.Orders.Include(o => o.Items)
                 .Include(o => o.Adjustments)
@@ -102,6 +104,8 @@ public class AdminOrderService : IAdminOrderService
                 }
 
                 if (to == OrderStatus.Shipped) shippedNow = true;
+                if (to == OrderStatus.Delivered) deliveredNow = true;
+                if (to == OrderStatus.Cancelled) cancelledNow = true;
                 order.StatusHistory.Add(new OrderStatusHistory { From = order.Status, To = to, Actor = actor });
                 order.Status = to;
             }
@@ -117,23 +121,37 @@ public class AdminOrderService : IAdminOrderService
             await _audit.WriteAsync(actor, "order.updated", $"orders/{order.Id}",
                 new { fields = string.Join(",", ChangedFields(patch)) }, ct);
 
-            // Notify the customer that their order has shipped (best-effort; never fails the update).
-            if (shippedNow)
+            // Notify the customer of shipment / delivery / cancellation (best-effort; never fails the update).
+            try
             {
-                try
+                var orderUrl = $"{_opt.PaymentBaseUrl.TrimEnd('/')}/orders/{order.Id}";
+                if (shippedNow)
                 {
                     var tracking = order.TrackingCode ?? "";
-                    // If the tracking code is a full URL, use it as the link; otherwise no link.
                     var trackingUrl = tracking.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? tracking : "";
                     var trackingNumber = trackingUrl.Length > 0 ? "See tracking link" : tracking;
                     var (subject, html) = EmailTemplates.OrderShipped(
                         order.Address.FullName, order.Id, "Courier", trackingNumber, trackingUrl);
                     await _email.SendAsync(order.Email, subject, html, ct);
                 }
-                catch (Exception ex)
+                else if (deliveredNow)
                 {
-                    _log.LogWarning(ex, "Shipped email failed for order {OrderId} (non-fatal).", order.Id);
+                    var (subject, html) = EmailTemplates.OrderDelivered(order.Address.FullName, order.Id, orderUrl);
+                    await _email.SendAsync(order.Email, subject, html, ct);
                 }
+                else if (cancelledNow)
+                {
+                    var refundNote = order.PaymentStatus == PaymentStatus.Succeeded
+                        ? "Any payment will be refunded to your original payment method."
+                        : "No charge was taken.";
+                    var (subject, html) = EmailTemplates.OrderCancelled(
+                        order.Address.FullName, order.Id, order.TotalMinor, order.Currency, orderUrl, refundNote);
+                    await _email.SendAsync(order.Email, subject, html, ct);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Order status email failed for order {OrderId} (non-fatal).", order.Id);
             }
 
             return OrderService.ToDto(order);

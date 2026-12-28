@@ -55,6 +55,13 @@ services:
       # Public base URL for email image assets (served from the backend uploads volume at
       # /uploads/email). Leave blank for a clean text-only email design.
       Email__AssetBaseUrl: ${EMAIL_ASSET_BASE_URL:-}
+      # Email-kit branding: image host, links, support + admin-alert recipient.
+      EmailBranding__AssetBase: ${EMAIL_ASSET_BASE_URL:-}
+      EmailBranding__Brand: ${EMAIL_BRAND:-Magenta Press}
+      EmailBranding__SupportEmail: ${EMAIL_SUPPORT:-support@mybaato.com}
+      EmailBranding__SiteBaseUrl: ${EMAIL_SITE_BASE_URL:-https://www.mybaato.com}
+      EmailBranding__AdminBaseUrl: ${EMAIL_ADMIN_BASE_URL:-https://www.mybaato.com/admin}
+      EmailBranding__AdminAlertEmail: ${EMAIL_ADMIN_ALERT:-}
       # Storefront base URL used to build the secure "pay outstanding balance" link emailed to
       # international customers after a shipping adjustment is raised.
       Adjustments__PaymentBaseUrl: ${ADJUSTMENT_PAYMENT_BASE_URL:-https://www.magentapress.in}

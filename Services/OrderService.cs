@@ -314,6 +314,15 @@ public class OrderService : IOrderService
                 order.Address.FullName, order.Id, order.TotalMinor, order.Currency,
                 items, _store.DeliveryEstimate, orderUrl);
             await _email.SendAsync(order.Email, subject, html, ct);
+
+            // Notify staff of the new paid order (best-effort; never fails checkout).
+            var adminEmail = EmailTemplates.Branding.AdminAlertEmail;
+            if (!string.IsNullOrWhiteSpace(adminEmail))
+            {
+                var (aSub, aHtml) = EmailTemplates.AdminNewPaidOrder(
+                    order.Id, order.SubtotalMinor, order.ShippingMinor, order.TotalMinor, order.Currency, items);
+                await _email.SendAsync(adminEmail, aSub, aHtml, ct);
+            }
         }
         catch (Exception ex)
         {

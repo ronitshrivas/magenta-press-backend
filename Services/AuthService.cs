@@ -137,6 +137,7 @@ public class AuthService : IAuthService
         await _db.RefreshTokens.Where(t => t.UserId == userId && t.RevokedAt == null)
             .ForEachAsync(t => t.RevokedAt = DateTime.UtcNow, ct);
         await _db.SaveChangesAsync(ct);
+        await SafeSendPasswordChangedAsync(user, ct);
     }
 
     public async Task ForgotPasswordAsync(string email, CancellationToken ct = default)
@@ -200,6 +201,21 @@ public class AuthService : IAuthService
             .ForEachAsync(t => t.RevokedAt = DateTime.UtcNow, ct);
         await _db.SaveChangesAsync(ct);
         _log.LogInformation("Password reset completed for user {UserId}", token.UserId);
+        await SafeSendPasswordChangedAsync(token.User, ct);
+    }
+
+    private async Task SafeSendPasswordChangedAsync(AppUser user, CancellationToken ct)
+    {
+        try
+        {
+            var (subject, html) = EmailTemplates.PasswordChanged(
+                user.DisplayName, "your device", DateTime.UtcNow.ToString("d MMM yyyy HH:mm 'UTC'"));
+            await _email.SendAsync(user.Email!, subject, html, ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Password-changed email failed for {UserId} (non-fatal).", user.Id);
+        }
     }
 
     private async Task SafeSendWelcomeAsync(AppUser user, CancellationToken ct)

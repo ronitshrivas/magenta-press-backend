@@ -26,6 +26,7 @@ builder.Services.Configure<SeedOptions>(config.GetSection(SeedOptions.SectionNam
 builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailOptions>(config.GetSection(MagentaPress.Infrastructure.Email.EmailOptions.SectionName));
 builder.Services.Configure<AdjustmentOptions>(config.GetSection(AdjustmentOptions.SectionName));
 builder.Services.Configure<AuthEmailOptions>(config.GetSection(AuthEmailOptions.SectionName));
+builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailBrandingOptions>(config.GetSection(MagentaPress.Infrastructure.Email.EmailBrandingOptions.SectionName));
 
 // ----------------------------------------------------------------------------
 // Database. Provider is chosen by config, but a DATABASE_URL environment variable
@@ -209,13 +210,17 @@ builder.Services.AddScoped<INewsletterService, NewsletterService>();
 builder.Services.AddScoped<IEngagementService, EngagementService>();
 builder.Services.AddScoped<IShippingZoneService, ShippingZoneService>();
 builder.Services.AddScoped<MagentaPress.Infrastructure.Email.IEmailSender, MagentaPress.Infrastructure.Email.SmtpEmailSender>();
+builder.Services.AddSingleton<MagentaPress.Infrastructure.Email.IEmailTemplateStore, MagentaPress.Infrastructure.Email.EmailTemplateStore>();
 builder.Services.AddSingleton<MagentaPress.Infrastructure.Email.INewsletterNotifier, MagentaPress.Infrastructure.Email.NewsletterNotifier>();
 
 var app = builder.Build();
 
-// Make the email image base URL available to the static EmailTemplates helper.
-MagentaPress.Infrastructure.Email.EmailTemplates.AssetBaseUrl =
-    config.GetSection(MagentaPress.Infrastructure.Email.EmailOptions.SectionName)["AssetBaseUrl"] ?? "";
+// Wire the static EmailTemplates facade to the DI-resolved template store + branding options,
+// so the kit HTML templates render with the configured asset host, links and support address.
+MagentaPress.Infrastructure.Email.EmailTemplates.Store =
+    app.Services.GetRequiredService<MagentaPress.Infrastructure.Email.IEmailTemplateStore>();
+MagentaPress.Infrastructure.Email.EmailTemplates.Branding =
+    app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<MagentaPress.Infrastructure.Email.EmailBrandingOptions>>().Value;
 
 // ----------------------------------------------------------------------------
 // Migrate + seed at startup.

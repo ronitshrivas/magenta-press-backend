@@ -34,4 +34,11 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="7.0.20" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Email HTML templates: copied next to the app so EmailTemplateStore can load them at runtime. -->
+    <Content Include="Infrastructure\Email\Templates\*.html">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
