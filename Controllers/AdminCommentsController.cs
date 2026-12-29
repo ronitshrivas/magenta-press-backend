@@ -31,4 +31,20 @@ public class AdminCommentsController : ControllerBase
         await _engagement.SetCommentHiddenAsync(_current.Email, commentId, false, ct);
         return Ok(new { message = "Comment restored." });
     }
+
+    /// <summary>Hide a news-post comment from public view.</summary>
+    [HttpPost("news/{commentId:long}/hide")]
+    public async Task<IActionResult> HideNews(long commentId, CancellationToken ct)
+    {
+        await _engagement.SetNewsCommentHiddenAsync(_current.Email, commentId, true, ct);
+        return Ok(new { message = "News comment hidden." });
+    }
+
+    /// <summary>Restore a previously hidden news-post comment.</summary>
+    [HttpPost("news/{commentId:long}/unhide")]
+    public async Task<IActionResult> UnhideNews(long commentId, CancellationToken ct)
+    {
+        await _engagement.SetNewsCommentHiddenAsync(_current.Email, commentId, false, ct);
+        return Ok(new { message = "News comment restored." });
+    }
 }

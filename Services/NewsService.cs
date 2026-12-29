@@ -70,9 +70,12 @@ public class NewsService : INewsService
         var total = await q.CountAsync(ct);
         var items = await q.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
+        var summaries = items.Select(ToSummary).ToList();
+        await AttachCountsAsync(summaries, ct);
+
         return new PagedResult<NewsSummaryDto>
         {
-            Items = items.Select(ToSummary).ToList(),
+            Items = summaries,
             Page = page, PageSize = pageSize, TotalItems = total
         };
     }
@@ -82,7 +85,10 @@ public class NewsService : INewsService
         var post = await _db.NewsPosts.AsNoTracking()
             .FirstOrDefaultAsync(p => p.Slug == slug && p.Status == ProductStatus.Published, ct)
             ?? throw AppException.NotFound("Post not found.");
-        return ToDetail(post);
+        var detail = ToDetail(post);
+        detail.LikeCount = await _db.NewsLikes.CountAsync(l => l.NewsId == post.Id, ct);
+        detail.CommentCount = await _db.NewsComments.CountAsync(c => c.NewsId == post.Id && !c.IsHidden, ct);
+        return detail;
     }
 
     public async Task<NewsDetailDto> AdminGetAsync(string id, CancellationToken ct = default)
@@ -160,6 +166,31 @@ public class NewsService : INewsService
     }
 
     // ---- helpers ----
+    // Batch-load like + comment counts for a page of summaries in two grouped queries (no N+1).
+    private async Task AttachCountsAsync(List<NewsSummaryDto> items, CancellationToken ct)
+    {
+        if (items.Count == 0) return;
+        var ids = items.Select(i => i.Id).ToList();
+
+        var likeCounts = await _db.NewsLikes.AsNoTracking()
+            .Where(l => ids.Contains(l.NewsId))
+            .GroupBy(l => l.NewsId)
+            .Select(g => new { NewsId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.NewsId, x => x.Count, ct);
+
+        var commentCounts = await _db.NewsComments.AsNoTracking()
+            .Where(c => ids.Contains(c.NewsId) && !c.IsHidden)
+            .GroupBy(c => c.NewsId)
+            .Select(g => new { NewsId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.NewsId, x => x.Count, ct);
+
+        foreach (var item in items)
+        {
+            item.LikeCount = likeCounts.TryGetValue(item.Id, out var lc) ? lc : 0;
+            item.CommentCount = commentCounts.TryGetValue(item.Id, out var cc) ? cc : 0;
+        }
+    }
+
     private static NewsSummaryDto ToSummary(NewsPost p) => new()
     {
         Id = p.Id, Slug = p.Slug, Title = p.Title, Excerpt = p.Excerpt, CoverImage = p.CoverImage,

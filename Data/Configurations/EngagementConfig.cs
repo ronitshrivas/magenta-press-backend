@@ -62,3 +62,31 @@ public class ProductCommentConfig : IEntityTypeConfiguration<ProductComment>
         e.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+public class NewsLikeConfig : IEntityTypeConfiguration<NewsLike>
+{
+    public void Configure(EntityTypeBuilder<NewsLike> e)
+    {
+        e.ToTable("NewsLikes");
+        e.HasKey(l => l.Id);
+        e.HasIndex(l => new { l.UserId, l.NewsId }).IsUnique(); // one like per user per post
+        e.HasIndex(l => l.NewsId);
+        e.HasOne(l => l.News).WithMany().HasForeignKey(l => l.NewsId).OnDelete(DeleteBehavior.Cascade);
+        e.HasOne(l => l.User).WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class NewsCommentConfig : IEntityTypeConfiguration<NewsComment>
+{
+    public void Configure(EntityTypeBuilder<NewsComment> e)
+    {
+        e.ToTable("NewsComments");
+        e.HasKey(c => c.Id);
+        e.Property(c => c.AuthorName).HasMaxLength(200);
+        e.Property(c => c.Body).HasMaxLength(4000).IsRequired();
+        e.HasIndex(c => c.NewsId);
+        e.HasIndex(c => c.CreatedAt);
+        e.HasOne(c => c.News).WithMany().HasForeignKey(c => c.NewsId).OnDelete(DeleteBehavior.Cascade);
+        e.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

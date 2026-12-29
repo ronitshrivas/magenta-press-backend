@@ -28,6 +28,8 @@ public class NewsSummaryDto
     public List<string> Tags { get; set; } = new();
     public ProductStatus Status { get; set; }
     public DateTime? PublishedAt { get; set; }
+    public int LikeCount { get; set; }
+    public int CommentCount { get; set; }
 }
 
 /// <summary>Full post, including body.</summary>
