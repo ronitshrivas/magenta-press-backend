@@ -14,6 +14,12 @@ public interface IAdminService
     Task<IReadOnlyList<Category>> ListCategoriesAsync(CancellationToken ct = default);
     Task<Category> UpsertCategoryAsync(string actor, CategoryUpsertRequest req, CancellationToken ct = default);
 
+    // Catalogue terms: managed series + languages (so books reference a controlled list, not free text).
+    Task<IReadOnlyList<MagentaPress.Dtos.Catalogue.SeriesDto>> ListSeriesAsync(CancellationToken ct = default);
+    Task<MagentaPress.Dtos.Catalogue.SeriesDto> CreateSeriesAsync(string actor, MagentaPress.Dtos.Catalogue.CatalogueTermCreateRequest req, CancellationToken ct = default);
+    Task<IReadOnlyList<MagentaPress.Dtos.Catalogue.LanguageDto>> ListLanguagesAsync(CancellationToken ct = default);
+    Task<MagentaPress.Dtos.Catalogue.LanguageDto> CreateLanguageAsync(string actor, MagentaPress.Dtos.Catalogue.CatalogueTermCreateRequest req, CancellationToken ct = default);
+
     // Content pages + CMS/shipping settings
     Task<IReadOnlyList<ContentPage>> ListPagesAsync(CancellationToken ct = default);
     Task<ContentPage> UpsertPageAsync(string actor, ContentPageUpsertRequest req, CancellationToken ct = default);
@@ -58,6 +64,49 @@ public class AdminService : IAdminService
         await _db.SaveChangesAsync(ct);
         await _audit.WriteAsync(actor, "category.saved", $"categories/{cat.Id}", new { cat.Name }, ct);
         return cat;
+    }
+
+    // ---- Catalogue terms: Series ----
+    public async Task<IReadOnlyList<MagentaPress.Dtos.Catalogue.SeriesDto>> ListSeriesAsync(CancellationToken ct = default)
+        => await _db.SeriesList.AsNoTracking().OrderBy(x => x.Name)
+            .Select(x => new MagentaPress.Dtos.Catalogue.SeriesDto { Id = x.Id, Name = x.Name, Code = x.Code, ProductCount = x.ProductCount })
+            .ToListAsync(ct);
+
+    public async Task<MagentaPress.Dtos.Catalogue.SeriesDto> CreateSeriesAsync(string actor, MagentaPress.Dtos.Catalogue.CatalogueTermCreateRequest req, CancellationToken ct = default)
+    {
+        var name = (req.Name ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(name)) throw AppException.Validation("Series name is required.");
+
+        // Reject a case-insensitive duplicate so "Harry Potter" and "harry potter " don't both get created.
+        var existing = await _db.SeriesList.FirstOrDefaultAsync(x => x.Name.ToLower() == name.ToLower(), ct);
+        if (existing is not null) throw AppException.Conflict("SERIES_EXISTS", $"A series named \"{existing.Name}\" already exists.");
+
+        var entity = new Series { Name = name, Code = (req.Code ?? "").Trim() };
+        _db.SeriesList.Add(entity);
+        await _db.SaveChangesAsync(ct);
+        await _audit.WriteAsync(actor, "series.created", $"series/{entity.Id}", new { entity.Name }, ct);
+        return new MagentaPress.Dtos.Catalogue.SeriesDto { Id = entity.Id, Name = entity.Name, Code = entity.Code, ProductCount = 0 };
+    }
+
+    // ---- Catalogue terms: Languages ----
+    public async Task<IReadOnlyList<MagentaPress.Dtos.Catalogue.LanguageDto>> ListLanguagesAsync(CancellationToken ct = default)
+        => await _db.Languages.AsNoTracking().OrderBy(l => l.Name)
+            .Select(l => new MagentaPress.Dtos.Catalogue.LanguageDto { Name = l.Name, ProductCount = l.ProductCount })
+            .ToListAsync(ct);
+
+    public async Task<MagentaPress.Dtos.Catalogue.LanguageDto> CreateLanguageAsync(string actor, MagentaPress.Dtos.Catalogue.CatalogueTermCreateRequest req, CancellationToken ct = default)
+    {
+        var name = (req.Name ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(name)) throw AppException.Validation("Language name is required.");
+
+        var existing = await _db.Languages.FirstOrDefaultAsync(l => l.Name.ToLower() == name.ToLower(), ct);
+        if (existing is not null) throw AppException.Conflict("LANGUAGE_EXISTS", $"A language named \"{existing.Name}\" already exists.");
+
+        var entity = new Language { Name = name, Code = (req.Code ?? "").Trim() };
+        _db.Languages.Add(entity);
+        await _db.SaveChangesAsync(ct);
+        await _audit.WriteAsync(actor, "language.created", $"languages/{entity.Id}", new { entity.Name }, ct);
+        return new MagentaPress.Dtos.Catalogue.LanguageDto { Name = entity.Name, ProductCount = 0 };
     }
 
     // ---- Content pages ----

@@ -19,6 +19,7 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
     public DbSet<Edition> Editions => Set<Edition>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Language> Languages => Set<Language>();
+    public DbSet<Series> SeriesList => Set<Series>();
 
     // Commerce
     public DbSet<Address> Addresses => Set<Address>();

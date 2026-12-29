@@ -38,6 +38,24 @@ public class AdminController : ControllerBase
         return Ok(await _admin.UpsertCategoryAsync(_current.UserId, req, ct));
     }
 
+    // ---- Series (products capability): managed list so books avoid free-text typos ----
+    [HttpGet("series"), Authorize(Policy = Policies.Products)]
+    public async Task<ActionResult<IReadOnlyList<MagentaPress.Dtos.Catalogue.SeriesDto>>> SeriesList(CancellationToken ct)
+        => Ok(await _admin.ListSeriesAsync(ct));
+
+    [HttpPost("series"), Authorize(Policy = Policies.Products)]
+    public async Task<ActionResult<MagentaPress.Dtos.Catalogue.SeriesDto>> CreateSeries(MagentaPress.Dtos.Catalogue.CatalogueTermCreateRequest req, CancellationToken ct)
+        => Ok(await _admin.CreateSeriesAsync(_current.UserId, req, ct));
+
+    // ---- Languages (products capability) ----
+    [HttpGet("languages"), Authorize(Policy = Policies.Products)]
+    public async Task<ActionResult<IReadOnlyList<MagentaPress.Dtos.Catalogue.LanguageDto>>> LanguagesList(CancellationToken ct)
+        => Ok(await _admin.ListLanguagesAsync(ct));
+
+    [HttpPost("languages"), Authorize(Policy = Policies.Products)]
+    public async Task<ActionResult<MagentaPress.Dtos.Catalogue.LanguageDto>> CreateLanguage(MagentaPress.Dtos.Catalogue.CatalogueTermCreateRequest req, CancellationToken ct)
+        => Ok(await _admin.CreateLanguageAsync(_current.UserId, req, ct));
+
     // ---- Content pages + settings (content capability) ----
     [HttpGet("content"), Authorize(Policy = Policies.Content)]
     public async Task<ActionResult<IReadOnlyList<ContentPage>>> Pages(CancellationToken ct)

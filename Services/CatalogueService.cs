@@ -15,6 +15,7 @@ public interface ICatalogueService
     Task<IReadOnlyList<BookSummaryDto>> FeaturedAsync(int limit, string? currency, CancellationToken ct = default);
     Task<IReadOnlyList<CategoryDto>> CategoriesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<LanguageDto>> LanguagesAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<SeriesDto>> SeriesAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -118,6 +119,11 @@ public class CatalogueService : ICatalogueService
     public async Task<IReadOnlyList<LanguageDto>> LanguagesAsync(CancellationToken ct = default)
         => await _db.Languages.AsNoTracking().OrderBy(l => l.Name)
             .Select(l => new LanguageDto { Name = l.Name, ProductCount = l.ProductCount })
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<SeriesDto>> SeriesAsync(CancellationToken ct = default)
+        => await _db.SeriesList.AsNoTracking().OrderBy(x => x.Name)
+            .Select(x => new SeriesDto { Id = x.Id, Name = x.Name, Code = x.Code, ProductCount = x.ProductCount })
             .ToListAsync(ct);
 
     // ---- mapping ----

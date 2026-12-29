@@ -5,7 +5,7 @@ using MagentaPress.Services;
 
 namespace MagentaPress.Controllers;
 
-/// <summary>Public, unauthenticated catalogue endpoints: books, categories, languages.</summary>
+/// <summary>Public, unauthenticated catalogue endpoints: books, categories, languages, series.</summary>
 [ApiController]
 [Route("api")]
 public class CatalogueController : ControllerBase
@@ -37,4 +37,9 @@ public class CatalogueController : ControllerBase
     [HttpGet("languages")]
     public async Task<ActionResult<IReadOnlyList<LanguageDto>>> Languages(CancellationToken ct)
         => Ok(await _catalogue.LanguagesAsync(ct));
+
+    /// <summary>All book series, for the storefront/admin dropdown.</summary>
+    [HttpGet("series")]
+    public async Task<ActionResult<IReadOnlyList<SeriesDto>>> Series(CancellationToken ct)
+        => Ok(await _catalogue.SeriesAsync(ct));
 }

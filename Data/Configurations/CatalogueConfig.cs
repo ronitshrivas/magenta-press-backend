@@ -82,3 +82,15 @@ public class LanguageConfig : IEntityTypeConfiguration<Language>
         e.HasIndex(l => l.Name).IsUnique();
     }
 }
+
+public class SeriesConfig : IEntityTypeConfiguration<Series>
+{
+    public void Configure(EntityTypeBuilder<Series> e)
+    {
+        e.ToTable("Series");
+        e.HasKey(x => x.Id);
+        e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        e.Property(x => x.Code).HasMaxLength(40);
+        e.HasIndex(x => x.Name).IsUnique();
+    }
+}

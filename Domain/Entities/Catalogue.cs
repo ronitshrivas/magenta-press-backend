@@ -121,3 +121,12 @@ public class Language
     public string Code { get; set; } = string.Empty; // optional ISO code
     public int ProductCount { get; set; }
 }
+
+/// <summary>A managed book series (e.g. "Harry Potter"), so books can be grouped without free-text typos.</summary>
+public class Series
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = string.Empty; // e.g. "Harry Potter"
+    public string Code { get; set; } = string.Empty; // optional short code, e.g. "HP"
+    public int ProductCount { get; set; }
+}

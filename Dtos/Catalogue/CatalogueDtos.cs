@@ -74,6 +74,22 @@ public class LanguageDto
     public int ProductCount { get; set; }
 }
 
+/// <summary>A book series for the storefront/admin dropdown.</summary>
+public class SeriesDto
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public int ProductCount { get; set; }
+}
+
+/// <summary>Admin request to create a series or a language (name required, code optional).</summary>
+public class CatalogueTermCreateRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string? Code { get; set; }
+}
+
 /// <summary>Query parameters for the catalogue list endpoint.</summary>
 public class CatalogueQuery
 {
