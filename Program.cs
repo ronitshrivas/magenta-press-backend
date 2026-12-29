@@ -27,6 +27,7 @@ builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailOptions>(confi
 builder.Services.Configure<AdjustmentOptions>(config.GetSection(AdjustmentOptions.SectionName));
 builder.Services.Configure<AuthEmailOptions>(config.GetSection(AuthEmailOptions.SectionName));
 builder.Services.Configure<GoogleAuthOptions>(config.GetSection(GoogleAuthOptions.SectionName));
+builder.Services.Configure<CcavenueOptions>(config.GetSection(CcavenueOptions.SectionName));
 builder.Services.Configure<MagentaPress.Infrastructure.Email.EmailBrandingOptions>(config.GetSection(MagentaPress.Infrastructure.Email.EmailBrandingOptions.SectionName));
 
 // ----------------------------------------------------------------------------
@@ -193,12 +194,19 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 // HttpClient factory (used by the Razorpay provider to call the gateway REST API).
 builder.Services.AddHttpClient();
 
+// CCAvenue crypto/helper service — always registered because PaymentWebhookService depends on it
+// to decrypt callbacks; it only does real work when CCAvenue is the active provider.
+builder.Services.AddScoped<ICcavenueService, CcavenueService>();
+
 // Payment provider is selected by the "Payments:Provider" setting:
-//   "razorpay" -> real gateway (async; confirmed by webhook)
+//   "razorpay"  -> real gateway (async; confirmed by webhook)
+//   "ccavenue"  -> CCAvenue redirect gateway (confirmed by the ccavenue/callback endpoint)
 //   "test"/"disabled" -> StubPaymentProvider (local workflow review)
 var paymentProvider = config.GetValue<string>("Payments:Provider") ?? "disabled";
 if (string.Equals(paymentProvider, "razorpay", StringComparison.OrdinalIgnoreCase))
     builder.Services.AddScoped<IPaymentProvider, RazorpayPaymentProvider>();
+else if (string.Equals(paymentProvider, "ccavenue", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddScoped<IPaymentProvider, CcavenuePaymentProvider>();
 else
     builder.Services.AddScoped<IPaymentProvider, StubPaymentProvider>();
 

@@ -20,7 +20,16 @@ public interface IPaymentWebhookService
     /// computed over the raw payload). Returns an outcome; never throws for an already-seen event.
     /// </summary>
     Task<WebhookOutcome> HandleRazorpayAsync(string rawBody, string? signature, string? eventId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Handle a CCAvenue redirect callback: decrypt encResp, match the order/adjustment by order_id,
+    /// and confirm it when order_status is "Success". Returns an outcome describing what happened.
+    /// </summary>
+    Task<CcavenueCallbackResult> HandleCcavenueCallbackAsync(string encResp, CancellationToken ct = default);
 }
+
+/// <summary>Outcome of a CCAvenue callback: whether it succeeded, the order it matched, and the raw status.</summary>
+public record CcavenueCallbackResult(bool Success, string? OrderId, string OrderStatus, string Detail);
 
 /// <summary>
 /// Confirms (or fails/refunds) orders from verified Razorpay webhook events. Signature
@@ -33,15 +42,19 @@ public class PaymentWebhookService : IPaymentWebhookService
     private readonly IAuditService _audit;
     private readonly ILogger<PaymentWebhookService> _log;
 
+    private readonly ICcavenueService _ccavenue;
+
     public PaymentWebhookService(
         AppDbContext db,
         IOptions<PaymentOptions> options,
         IAuditService audit,
+        ICcavenueService ccavenue,
         ILogger<PaymentWebhookService> log)
     {
         _db = db;
         _options = options.Value;
         _audit = audit;
+        _ccavenue = ccavenue;
         _log = log;
     }
 
@@ -112,7 +125,72 @@ public class PaymentWebhookService : IPaymentWebhookService
         return new WebhookOutcome(applied, applied ? "applied" : (order is null ? "no_matching_order" : "ignored"));
     }
 
-    private Task<Order?> LoadFullOrder(string orderId, CancellationToken ct)
+    public async Task<CcavenueCallbackResult> HandleCcavenueCallbackAsync(string encResp, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(encResp))
+            return new CcavenueCallbackResult(false, null, "", "empty_response");
+
+        // Decrypt and parse the CCAvenue response.
+        var decrypted = _ccavenue.Decrypt(encResp);
+        var fields = _ccavenue.ParseResponse(decrypted);
+        var ourOrderId = fields.TryGetValue("order_id", out var oid) ? oid : null;
+        var status = fields.TryGetValue("order_status", out var st) ? st : "";
+        var trackingId = fields.TryGetValue("tracking_id", out var tid) ? tid : null;
+
+        if (string.IsNullOrWhiteSpace(ourOrderId))
+            return new CcavenueCallbackResult(false, null, status, "no_order_id");
+
+        // Idempotency: record this callback once (keyed by tracking id, else order id + status).
+        var dedupeId = !string.IsNullOrWhiteSpace(trackingId) ? trackingId! : $"{ourOrderId}:{status}";
+        var already = await _db.PaymentEvents.AsNoTracking()
+            .AnyAsync(e => e.Provider == "ccavenue" && e.EventId == dedupeId, ct);
+        if (already)
+            return new CcavenueCallbackResult(
+                string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase),
+                ourOrderId, status, "duplicate");
+
+        // Match the order (initial payment) or an adjustment payment by our reference.
+        var order = await _db.Orders.Include(o => o.StatusHistory)
+            .FirstOrDefaultAsync(o => o.PaymentProvider == "ccavenue" && o.Id == ourOrderId, ct);
+        var adjustmentPayment = await _db.OrderPayments
+            .FirstOrDefaultAsync(p => p.Provider == "ccavenue" && p.ProviderRef == ourOrderId, ct);
+
+        if (order is null && adjustmentPayment is not null)
+            order = await LoadFullOrder(adjustmentPayment.OrderId, ct);
+        else if (order is not null && adjustmentPayment is not null)
+            order = await LoadFullOrder(order.Id, ct);
+
+        var isSuccess = string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase);
+        var ccEventType = isSuccess ? "payment.captured" : "payment.failed";
+
+        bool applied = false;
+        if (order is not null)
+        {
+            applied = adjustmentPayment is not null
+                ? ApplyAdjustmentEvent(order, adjustmentPayment, ccEventType)
+                : ApplyEvent(order, ccEventType);
+            if (applied && isSuccess && order.PaymentProvider == "ccavenue" && !string.IsNullOrWhiteSpace(trackingId))
+                order.PaymentReference = trackingId;
+        }
+
+        _db.PaymentEvents.Add(new PaymentEvent
+        {
+            Provider = "ccavenue",
+            EventId = dedupeId,
+            EventType = ccEventType,
+            OrderId = order?.Id
+        });
+        await _db.SaveChangesAsync(ct);
+
+        if (applied && order is not null)
+            await _audit.WriteAsync("system", $"payment.ccavenue.{status.ToLowerInvariant()}", $"orders/{order.Id}",
+                new { order.PaymentStatus, order.Status, trackingId }, ct);
+
+        _log.LogInformation("CCAvenue callback for order {OrderId}: status={Status}, applied={Applied}", ourOrderId, status, applied);
+        return new CcavenueCallbackResult(isSuccess, ourOrderId, status, applied ? "applied" : (order is null ? "no_matching_order" : "ignored"));
+    }
+
+        private Task<Order?> LoadFullOrder(string orderId, CancellationToken ct)
         => _db.Orders
             .Include(o => o.StatusHistory)
             .Include(o => o.Adjustments)

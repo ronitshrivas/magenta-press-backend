@@ -2,6 +2,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using MagentaPress.Services;
+using MagentaPress.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using MagentaPress.Data;
+using MagentaPress.Domain.Entities;
+using MagentaPress.Domain.Enums;
 
 namespace MagentaPress.Controllers;
 
@@ -15,15 +20,24 @@ public class PaymentsController : ControllerBase
 {
     private readonly IPaymentWebhookService _webhooks;
     private readonly PaymentOptions _options;
+    private readonly ICcavenueService _ccavenue;
+    private readonly CcavenueOptions _ccOptions;
+    private readonly AppDbContext _db;
     private readonly ILogger<PaymentsController> _log;
 
     public PaymentsController(
         IPaymentWebhookService webhooks,
         IOptions<PaymentOptions> options,
+        ICcavenueService ccavenue,
+        IOptions<CcavenueOptions> ccOptions,
+        AppDbContext db,
         ILogger<PaymentsController> log)
     {
         _webhooks = webhooks;
         _options = options.Value;
+        _ccavenue = ccavenue;
+        _ccOptions = ccOptions.Value;
+        _db = db;
         _log = log;
     }
 
@@ -38,6 +52,11 @@ public class PaymentsController : ControllerBase
         provider = _options.Provider,
         razorpayKeyId = string.Equals(_options.Provider, "razorpay", StringComparison.OrdinalIgnoreCase)
             ? _options.RazorpayKeyId
+            : null,
+        // For CCAvenue the browser doesn't need a key; it must call /ccavenue/initiate/{orderId}
+        // to get the encrypted request, then auto-submit a form to CCAvenue's hosted page.
+        ccavenue = string.Equals(_options.Provider, "ccavenue", StringComparison.OrdinalIgnoreCase)
+            ? new { initiatePath = "/api/payments/ccavenue/initiate/{orderId}" }
             : null
     });
 
@@ -60,5 +79,81 @@ public class PaymentsController : ControllerBase
         var outcome = await _webhooks.HandleRazorpayAsync(rawBody, signature, eventId, ct);
         _log.LogInformation("Razorpay webhook: {Detail}", outcome.Detail);
         return Ok(new { received = true, outcome.Detail });
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // CCAvenue (redirect-based gateway)
+    // ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Begin a CCAvenue transaction for an order the caller owns. Returns the encrypted request,
+    /// the access code, and CCAvenue's action URL. The browser must build a form with hidden fields
+    /// encRequest + access_code and POST it to actionUrl (this redirects the customer to CCAvenue's
+    /// hosted payment page). The order must be in a payable state and belong to the signed-in user.
+    /// </summary>
+    [HttpGet("ccavenue/initiate/{orderId}")]
+    [Authorize]
+    public async Task<IActionResult> CcavenueInitiate(string orderId, CancellationToken ct)
+    {
+        if (!string.Equals(_options.Provider, "ccavenue", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "CCAvenue is not the active payment provider." });
+
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                     ?? User.FindFirst("sub")?.Value;
+        var order = await _db.Orders
+            .Include(o => o.Address)
+            .FirstOrDefaultAsync(o => o.Id == orderId, ct);
+        if (order is null) return NotFound(new { error = "Order not found." });
+        if (!string.IsNullOrEmpty(userId) && !string.Equals(order.UserId, userId, StringComparison.Ordinal))
+            return Forbid();
+        if (order.PaymentStatus == PaymentStatus.Succeeded)
+            return BadRequest(new { error = "This order is already paid." });
+
+        // Public callback CCAvenue redirects back to. Prefer the configured absolute URL; otherwise
+        // derive it from the current request host so it still works in dev.
+        var redirectUrl = !string.IsNullOrWhiteSpace(_ccOptions.RedirectUrl)
+            ? _ccOptions.RedirectUrl
+            : $"{Request.Scheme}://{Request.Host}/api/payments/ccavenue/callback";
+        var cancelUrl = !string.IsNullOrWhiteSpace(_ccOptions.CancelUrl) ? _ccOptions.CancelUrl : redirectUrl;
+
+        var init = _ccavenue.BuildRequest(
+            orderId: order.Id,
+            amountMajor: order.TotalMinor / 100,                      // minor (paise/cents) -> major units
+            currency: order.Currency,
+            redirectUrl: redirectUrl,
+            cancelUrl: cancelUrl,
+            billingName: order.Address?.FullName,
+            billingEmail: order.Email);
+
+        return Ok(new { encRequest = init.EncRequest, accessCode = init.AccessCode, actionUrl = init.ActionUrl });
+    }
+
+    /// <summary>
+    /// CCAvenue redirect callback (public — CCAvenue reaches it directly, no auth). CCAvenue POSTs
+    /// an encrypted encResp field. We decrypt it, confirm/fail the order, then redirect the browser
+    /// to the frontend success or failure page. Always returns a redirect so the customer lands back
+    /// on the storefront even if matching failed.
+    /// </summary>
+    [HttpPost("ccavenue/callback")]
+    [AllowAnonymous]
+    [Consumes("application/x-www-form-urlencoded")]
+    public async Task<IActionResult> CcavenueCallback([FromForm(Name = "encResp")] string? encResp, CancellationToken ct)
+    {
+        CcavenueCallbackResult result;
+        try
+        {
+            result = await _webhooks.HandleCcavenueCallbackAsync(encResp ?? "", ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "CCAvenue callback failed to process.");
+            result = new CcavenueCallbackResult(false, null, "", "error");
+        }
+
+        var frontBase = _ccOptions.FrontendBaseUrl.TrimEnd('/');
+        var path = result.Success ? _ccOptions.SuccessPath : _ccOptions.FailurePath;
+        var sep = path.Contains('?') ? "&" : "?";
+        var orderQuery = string.IsNullOrEmpty(result.OrderId) ? "" : $"{sep}orderId={Uri.EscapeDataString(result.OrderId)}";
+        return Redirect($"{frontBase}{path}{orderQuery}");
     }
 }

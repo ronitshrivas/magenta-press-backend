@@ -70,6 +70,21 @@ services:
       Auth__ResetPasswordPath: ${AUTH_RESET_PASSWORD_PATH:-/reset-password}
       # Google Sign-In: accepted OAuth client ID(s). Add more as Google__ClientIds__1, __2 for other platforms.
       Google__ClientIds__0: ${GOOGLE_CLIENT_ID:-}
+      # Payment provider selection: "ccavenue" | "razorpay" | "test" | "disabled".
+      Payments__Provider: ${PAYMENTS_PROVIDER:-disabled}
+      # CCAvenue (redirect gateway). WorkingKey is SECRET — set it only in the server .env, never commit it.
+      # Mode: "test" uses test.ccavenue.com, "prod" uses secure.ccavenue.com.
+      Ccavenue__MerchantId: ${CCAVENUE_MERCHANT_ID:-}
+      Ccavenue__AccessCode: ${CCAVENUE_ACCESS_CODE:-}
+      Ccavenue__WorkingKey: ${CCAVENUE_WORKING_KEY:-}
+      Ccavenue__Mode: ${CCAVENUE_MODE:-test}
+      # Public callback CCAvenue redirects back to (must be internet-reachable).
+      Ccavenue__RedirectUrl: ${CCAVENUE_REDIRECT_URL:-https://api.mybaato.com/api/payments/ccavenue/callback}
+      Ccavenue__CancelUrl: ${CCAVENUE_CANCEL_URL:-}
+      # Storefront the callback sends the customer back to after payment.
+      Ccavenue__FrontendBaseUrl: ${CCAVENUE_FRONTEND_BASE_URL:-https://www.mybaato.com}
+      Ccavenue__SuccessPath: ${CCAVENUE_SUCCESS_PATH:-/checkout/success}
+      Ccavenue__FailurePath: ${CCAVENUE_FAILURE_PATH:-/checkout/failed}
     ports:
       - "5005:8080"              # host:container — reverse-proxy or firewall in front of this
     volumes:
