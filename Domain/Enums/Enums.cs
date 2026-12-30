@@ -67,8 +67,6 @@ public enum RequestStatus
     [JsonPropertyName("rejected")]  Rejected
 }
 
-// Admin roles map to the privilege matrix defined in Infrastructure/Auth/AdminPrivileges.cs.
-[JsonConverter(typeof(JsonStringEnumConverter))]
 /// <summary>Which storefront an admin or product belongs to. Shared authentication; separate catalogues.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum Store
@@ -77,6 +75,8 @@ public enum Store
     [JsonPropertyName("estore")]        Estore
 }
 
+// Admin roles map to the privilege matrix defined in Infrastructure/Auth/AdminPrivileges.cs.
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum AdminRole
 {
     [JsonPropertyName("super_admin")]      SuperAdmin,
