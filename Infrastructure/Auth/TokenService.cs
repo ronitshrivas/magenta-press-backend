@@ -44,6 +44,15 @@ public class TokenService : ITokenService
             claims.Add(new Claim(ClaimTypes.Role, RoleWire(role)));
             foreach (var cap in AdminPrivileges.CapabilitiesFor(role))
                 claims.Add(new Claim(CustomClaims.Capability, cap));
+
+            // Which storefront this admin manages. An unscoped SuperAdmin (no AdminStore) manages both.
+            var storeWire = user.AdminStore switch
+            {
+                Store.MagentaPress => "magenta_press",
+                Store.Estore => "estore",
+                _ => role == AdminRole.SuperAdmin ? "both" : "magenta_press" // default legacy admins to Magenta Press
+            };
+            claims.Add(new Claim(CustomClaims.AdminStore, storeWire));
         }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));

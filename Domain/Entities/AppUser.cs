@@ -19,6 +19,13 @@ public class AppUser : IdentityUser
     // The admin role, if any. Ordinary customers have null.
     public AdminRole? AdminRole { get; set; }
 
+    /// <summary>
+    /// Which storefront this admin manages. Null means not store-scoped: a SuperAdmin with no
+    /// AdminStore can manage BOTH stores; any other admin should have a store set. Customers leave
+    /// this null (it only applies to admins). Does not affect customer login, which is store-agnostic.
+    /// </summary>
+    public Store? AdminStore { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     // Navigation

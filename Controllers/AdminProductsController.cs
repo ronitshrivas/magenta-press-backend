@@ -11,6 +11,7 @@ namespace MagentaPress.Controllers;
 /// <summary>Admin product catalogue management. Requires the "products" capability.</summary>
 [ApiController]
 [Authorize(Policy = Policies.Products)]
+[StoreScope(StoreNames.MagentaPress)]
 [Route("api/admin/products")]
 public class AdminProductsController : ControllerBase
 {

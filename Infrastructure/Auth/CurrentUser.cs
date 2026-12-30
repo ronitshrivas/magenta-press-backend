@@ -10,6 +10,10 @@ public interface ICurrentUser
     string UserId { get; }
     string Email { get; }
     string? AdminRole { get; }
+    /// <summary>The admin's store claim: "magenta_press", "estore", "both", or null for non-admins.</summary>
+    string? AdminStore { get; }
+    /// <summary>True if this admin may act on the given store (store-scoped, or "both").</summary>
+    bool CanManageStore(string store);
 }
 
 public class CurrentUser : ICurrentUser
@@ -33,4 +37,14 @@ public class CurrentUser : ICurrentUser
         ?? string.Empty;
 
     public string? AdminRole => _principal.FindFirstValue(CustomClaims.AdminRole);
+
+    public string? AdminStore => _principal.FindFirstValue(CustomClaims.AdminStore);
+
+    public bool CanManageStore(string store)
+    {
+        var mine = AdminStore;
+        if (string.IsNullOrEmpty(mine)) return false;          // not an admin, or no store claim
+        if (string.Equals(mine, "both", StringComparison.OrdinalIgnoreCase)) return true; // unscoped super admin
+        return string.Equals(mine, store, StringComparison.OrdinalIgnoreCase);
+    }
 }

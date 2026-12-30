@@ -185,9 +185,20 @@ public class AdminService : IAdminService
     {
         var user = await _users.FindByIdAsync(req.UserId) ?? throw AppException.NotFound("User not found.");
         user.AdminRole = string.IsNullOrWhiteSpace(req.Role) ? null : ParseRole(req.Role);
+        // Store scope: only applies to admins. Demotion to customer clears it.
+        if (user.AdminRole is null)
+            user.AdminStore = null;
+        else if (!string.IsNullOrWhiteSpace(req.Store))
+            user.AdminStore = req.Store.Trim().ToLowerInvariant() switch
+            {
+                "estore" => MagentaPress.Domain.Enums.Store.Estore,
+                "magenta_press" => MagentaPress.Domain.Enums.Store.MagentaPress,
+                _ => throw AppException.Validation("Store must be 'magenta_press' or 'estore'.")
+            };
+        // (If Store is omitted on an existing admin, their current store is left unchanged.)
         var result = await _users.UpdateAsync(user);
         if (!result.Succeeded) throw AppException.Validation(string.Join("; ", result.Errors.Select(e => e.Description)));
-        await _audit.WriteAsync(actor, "role.set", $"users/{user.Id}", new { role = req.Role ?? "customer" }, ct);
+        await _audit.WriteAsync(actor, "role.set", $"users/{user.Id}", new { role = req.Role ?? "customer", store = req.Store }, ct);
     }
 
     // ---- Enquiries ----

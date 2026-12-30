@@ -113,6 +113,9 @@ public class SetRoleRequest
     [Required] public string UserId { get; set; } = string.Empty;
     /// <summary>One of the admin role wire values, or null/empty to demote to a plain customer.</summary>
     public string? Role { get; set; }
+    /// <summary>Which store this admin manages: "magenta_press" or "estore". Null = unscoped
+    /// (only meaningful for a super_admin, who then manages both). Ignored when demoting to customer.</summary>
+    public string? Store { get; set; }
 }
 
 public class CustomerDto

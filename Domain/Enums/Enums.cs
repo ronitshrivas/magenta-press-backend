@@ -69,6 +69,14 @@ public enum RequestStatus
 
 // Admin roles map to the privilege matrix defined in Infrastructure/Auth/AdminPrivileges.cs.
 [JsonConverter(typeof(JsonStringEnumConverter))]
+/// <summary>Which storefront an admin or product belongs to. Shared authentication; separate catalogues.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum Store
+{
+    [JsonPropertyName("magenta_press")] MagentaPress,
+    [JsonPropertyName("estore")]        Estore
+}
+
 public enum AdminRole
 {
     [JsonPropertyName("super_admin")]      SuperAdmin,
