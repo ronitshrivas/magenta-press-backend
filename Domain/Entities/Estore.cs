@@ -54,3 +54,75 @@ public class EstoreProduct
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? DeletedAt { get; set; }
 }
+
+/// <summary>An item in a customer's eStore cart (separate from the Magenta Press cart).</summary>
+public class EstoreCartItem
+{
+    public long Id { get; set; }
+    public string UserId { get; set; } = string.Empty;
+    public AppUser? User { get; set; }
+
+    public string ProductId { get; set; } = string.Empty;
+    public EstoreProduct? Product { get; set; }
+
+    public int Quantity { get; set; }
+    public DateTime AddedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>An eStore order. Separate from the Magenta Press Order; shares the generic address/status enums.</summary>
+public class EstoreOrder
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string UserId { get; set; } = string.Empty;
+    public AppUser? User { get; set; }
+    public string Email { get; set; } = string.Empty;
+
+    public List<EstoreOrderItem> Items { get; set; } = new();
+
+    public int SubtotalMinor { get; set; }
+    public int ShippingMinor { get; set; }
+    public int TotalMinor { get; set; }
+    public string Currency { get; set; } = "INR";
+
+    public OrderStatus Status { get; set; } = OrderStatus.PaymentPending;
+    public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Pending;
+    public string PaymentProvider { get; set; } = "disabled";
+    public string? PaymentReference { get; set; }
+
+    public OrderAddress Address { get; set; } = new();
+    public string? TrackingCode { get; set; }
+    public bool InventoryReserved { get; set; }
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    public List<EstoreOrderStatusHistory> StatusHistory { get; set; } = new();
+}
+
+public class EstoreOrderItem
+{
+    public long Id { get; set; }
+    public string OrderId { get; set; } = string.Empty;
+    public EstoreOrder? Order { get; set; }
+
+    public string ProductId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Brand { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Image { get; set; } = string.Empty;
+
+    public int Quantity { get; set; }
+    public int PriceMinor { get; set; }
+    public string Currency { get; set; } = "INR";
+}
+
+public class EstoreOrderStatusHistory
+{
+    public long Id { get; set; }
+    public string OrderId { get; set; } = string.Empty;
+    public EstoreOrder? Order { get; set; }
+    public OrderStatus From { get; set; }
+    public OrderStatus To { get; set; }
+    public string Actor { get; set; } = string.Empty;
+    public DateTime At { get; set; } = DateTime.UtcNow;
+}

@@ -91,3 +91,73 @@ public class EstoreInventoryRequest
     public int Delta { get; set; }          // +/- change; or use SetTo for an absolute value
     public int? SetTo { get; set; }
 }
+
+// ---- eStore commerce (cart / checkout / orders) ----
+
+public class EstoreAddToCartRequest
+{
+    [Required] public string ProductId { get; set; } = string.Empty;
+    [Range(1, 20)] public int Quantity { get; set; } = 1;
+}
+
+public class EstoreUpdateCartItemRequest
+{
+    [Range(1, 20)] public int Quantity { get; set; } = 1;
+}
+
+public class EstoreCartLineDto
+{
+    public string ProductId { get; set; } = string.Empty;
+    public int Quantity { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Brand { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Image { get; set; } = string.Empty;
+    public int PriceMinor { get; set; }
+    public string Currency { get; set; } = "INR";
+    public Availability Availability { get; set; }
+    public int LineTotalMinor => PriceMinor * Quantity;
+}
+
+public class EstoreCartDto
+{
+    public List<EstoreCartLineDto> Lines { get; set; } = new();
+    public int SubtotalMinor { get; set; }
+    public int ItemCount { get; set; }
+    public string Currency { get; set; } = "INR";
+}
+
+public class EstoreCheckoutRequest
+{
+    public string? AddressId { get; set; }
+    public MagentaPress.Dtos.Commerce.AddressRequest? Address { get; set; }
+}
+
+public class EstoreOrderItemDto
+{
+    public string ProductId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Brand { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Image { get; set; } = string.Empty;
+    public int Quantity { get; set; }
+    public int PriceMinor { get; set; }
+}
+
+public class EstoreOrderDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public List<EstoreOrderItemDto> Items { get; set; } = new();
+    public int SubtotalMinor { get; set; }
+    public int ShippingMinor { get; set; }
+    public int TotalMinor { get; set; }
+    public string Currency { get; set; } = "INR";
+    public OrderStatus Status { get; set; }
+    public PaymentStatus PaymentStatus { get; set; }
+    public string PaymentProvider { get; set; } = string.Empty;
+    public string? PaymentReference { get; set; }
+    public MagentaPress.Dtos.Commerce.AddressDto Address { get; set; } = new();
+    public string? TrackingCode { get; set; }
+    public DateTime CreatedAt { get; set; }
+}

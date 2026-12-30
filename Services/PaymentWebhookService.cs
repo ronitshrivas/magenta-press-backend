@@ -163,6 +163,28 @@ public class PaymentWebhookService : IPaymentWebhookService
         var isSuccess = string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase);
         var ccEventType = isSuccess ? "payment.captured" : "payment.failed";
 
+        // eStore orders live in their own table. If no Magenta Press order/adjustment matched this id,
+        // try to confirm an eStore order here and return early (its confirmation is self-contained).
+        if (order is null && adjustmentPayment is null)
+        {
+            var estoreOrder = await _db.EstoreOrders.Include(o => o.StatusHistory)
+                .FirstOrDefaultAsync(o => o.PaymentProvider == "ccavenue" && o.Id == ourOrderId, ct);
+            if (estoreOrder is not null)
+            {
+                var estoreApplied = ApplyEstoreEvent(estoreOrder, isSuccess, trackingId);
+                _db.PaymentEvents.Add(new PaymentEvent
+                {
+                    Provider = "ccavenue", EventId = dedupeId, EventType = ccEventType, OrderId = estoreOrder.Id
+                });
+                await _db.SaveChangesAsync(ct);
+                if (estoreApplied)
+                    await _audit.WriteAsync("system", $"estore.payment.ccavenue.{status.ToLowerInvariant()}",
+                        $"estore-orders/{estoreOrder.Id}", new { estoreOrder.PaymentStatus, estoreOrder.Status, trackingId }, ct);
+                _log.LogInformation("CCAvenue callback (eStore) for order {OrderId}: status={Status}, applied={Applied}", ourOrderId, status, estoreApplied);
+                return new CcavenueCallbackResult(isSuccess, ourOrderId, status, estoreApplied ? "applied" : "ignored");
+            }
+        }
+
         bool applied = false;
         if (order is not null)
         {
@@ -227,6 +249,33 @@ public class PaymentWebhookService : IPaymentWebhookService
     }
 
         /// <summary>Applies a Razorpay event type to the order. Returns true if anything changed.</summary>
+    // Forward-only confirmation for an eStore order (no adjustment ledger). Returns true if it changed.
+    private static bool ApplyEstoreEvent(MagentaPress.Domain.Entities.EstoreOrder order, bool isSuccess, string? trackingId)
+    {
+        if (isSuccess)
+        {
+            if (order.PaymentStatus == PaymentStatus.Succeeded) return false;
+            order.PaymentStatus = PaymentStatus.Succeeded;
+            if (order.Status == OrderStatus.PaymentPending)
+            {
+                order.StatusHistory.Add(new MagentaPress.Domain.Entities.EstoreOrderStatusHistory
+                { From = OrderStatus.PaymentPending, To = OrderStatus.Confirmed, Actor = "system" });
+                order.Status = OrderStatus.Confirmed;
+            }
+            if (!string.IsNullOrWhiteSpace(trackingId)) order.PaymentReference = trackingId;
+            order.UpdatedAt = DateTime.UtcNow;
+            return true;
+        }
+        else
+        {
+            if (order.PaymentStatus == PaymentStatus.Succeeded) return false; // don't override a capture
+            if (order.PaymentStatus == PaymentStatus.Failed) return false;
+            order.PaymentStatus = PaymentStatus.Failed;
+            order.UpdatedAt = DateTime.UtcNow;
+            return true;
+        }
+    }
+
     private static bool ApplyEvent(Order order, string eventType)
     {
         switch (eventType)

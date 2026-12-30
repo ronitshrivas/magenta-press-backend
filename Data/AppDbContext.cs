@@ -21,6 +21,10 @@ public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
     public DbSet<Language> Languages => Set<Language>();
     public DbSet<Series> SeriesList => Set<Series>();
     public DbSet<EstoreProduct> EstoreProducts => Set<EstoreProduct>();
+    public DbSet<EstoreCartItem> EstoreCartItems => Set<EstoreCartItem>();
+    public DbSet<EstoreOrder> EstoreOrders => Set<EstoreOrder>();
+    public DbSet<EstoreOrderItem> EstoreOrderItems => Set<EstoreOrderItem>();
+    public DbSet<EstoreOrderStatusHistory> EstoreOrderStatusHistory => Set<EstoreOrderStatusHistory>();
 
     // Commerce
     public DbSet<Address> Addresses => Set<Address>();

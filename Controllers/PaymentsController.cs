@@ -129,6 +129,44 @@ public class PaymentsController : ControllerBase
     }
 
     /// <summary>
+    /// Begin a CCAvenue transaction for an eStore order the caller owns. Same contract as the Magenta
+    /// Press initiate, but looks the order up in the eStore orders table. The browser posts encRequest +
+    /// access_code to actionUrl. The shared callback confirms either store's order.
+    /// </summary>
+    [HttpGet("ccavenue/estore/initiate/{orderId}")]
+    [Authorize]
+    public async Task<IActionResult> CcavenueInitiateEstore(string orderId, CancellationToken ct)
+    {
+        if (!string.Equals(_options.Provider, "ccavenue", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "CCAvenue is not the active payment provider." });
+
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                     ?? User.FindFirst("sub")?.Value;
+        var order = await _db.EstoreOrders.FirstOrDefaultAsync(o => o.Id == orderId, ct);
+        if (order is null) return NotFound(new { error = "Order not found." });
+        if (!string.IsNullOrEmpty(userId) && !string.Equals(order.UserId, userId, StringComparison.Ordinal))
+            return Forbid();
+        if (order.PaymentStatus == PaymentStatus.Succeeded)
+            return BadRequest(new { error = "This order is already paid." });
+
+        var redirectUrl = !string.IsNullOrWhiteSpace(_ccOptions.RedirectUrl)
+            ? _ccOptions.RedirectUrl
+            : $"{Request.Scheme}://{Request.Host}/api/payments/ccavenue/callback";
+        var cancelUrl = !string.IsNullOrWhiteSpace(_ccOptions.CancelUrl) ? _ccOptions.CancelUrl : redirectUrl;
+
+        var init = _ccavenue.BuildRequest(
+            orderId: order.Id,
+            amountMajor: order.TotalMinor / 100,
+            currency: order.Currency,
+            redirectUrl: redirectUrl,
+            cancelUrl: cancelUrl,
+            billingName: order.Address?.FullName,
+            billingEmail: order.Email);
+
+        return Ok(new { encRequest = init.EncRequest, accessCode = init.AccessCode, actionUrl = init.ActionUrl });
+    }
+
+    /// <summary>
     /// CCAvenue redirect callback (public — CCAvenue reaches it directly, no auth). CCAvenue POSTs
     /// an encrypted encResp field. We decrypt it, confirm/fail the order, then redirect the browser
     /// to the frontend success or failure page. Always returns a redirect so the customer lands back

@@ -190,6 +190,8 @@ builder.Services.AddScoped<IAdminProductService, AdminProductService>();
 // eStore services (separate catalogue + admin product management; shares auth/db).
 builder.Services.AddScoped<IEstoreCatalogueService, EstoreCatalogueService>();
 builder.Services.AddScoped<IEstoreAdminProductService, EstoreAdminProductService>();
+builder.Services.AddScoped<IEstoreCartService, EstoreCartService>();
+builder.Services.AddScoped<IEstoreOrderService, EstoreOrderService>();
 builder.Services.AddScoped<IAdminOrderService, AdminOrderService>();
 builder.Services.AddScoped<IAdjustmentService, AdjustmentService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
