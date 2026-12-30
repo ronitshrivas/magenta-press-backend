@@ -159,5 +159,16 @@ public class EstoreOrderDto
     public string? PaymentReference { get; set; }
     public MagentaPress.Dtos.Commerce.AddressDto Address { get; set; } = new();
     public string? TrackingCode { get; set; }
+    public RequestStatus? CancellationStatus { get; set; }
+    public RequestStatus? ReturnStatus { get; set; }
     public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>Admin update for an eStore order (status transition, tracking, cancel/return handling).</summary>
+public class EstoreAdminOrderPatchRequest
+{
+    public OrderStatus? Status { get; set; }
+    [MaxLength(100)] public string? TrackingCode { get; set; }
+    public RequestStatus? CancellationStatus { get; set; }
+    public RequestStatus? ReturnStatus { get; set; }
 }

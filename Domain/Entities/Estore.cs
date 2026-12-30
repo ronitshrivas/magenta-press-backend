@@ -91,6 +91,8 @@ public class EstoreOrder
 
     public OrderAddress Address { get; set; } = new();
     public string? TrackingCode { get; set; }
+    public RequestStatus? CancellationStatus { get; set; }
+    public RequestStatus? ReturnStatus { get; set; }
     public bool InventoryReserved { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

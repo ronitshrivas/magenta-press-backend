@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS "EstoreOrders" (
     "PaymentProvider"    text NOT NULL DEFAULT 'disabled',
     "PaymentReference"   text NULL,
     "TrackingCode"       text NULL,
+    "CancellationStatus" integer NULL,
+    "ReturnStatus"       integer NULL,
     "InventoryReserved"  boolean NOT NULL DEFAULT false,
     "CreatedAt"          timestamp with time zone NOT NULL DEFAULT now(),
     "UpdatedAt"          timestamp with time zone NOT NULL DEFAULT now(),
@@ -50,6 +52,9 @@ CREATE TABLE IF NOT EXISTS "EstoreOrders" (
 );
 CREATE INDEX IF NOT EXISTS "IX_EstoreOrders_UserId" ON "EstoreOrders" ("UserId");
 CREATE INDEX IF NOT EXISTS "IX_EstoreOrders_Status" ON "EstoreOrders" ("Status");
+-- In case EstoreOrders was created by an earlier build without these columns:
+ALTER TABLE "EstoreOrders" ADD COLUMN IF NOT EXISTS "CancellationStatus" integer NULL;
+ALTER TABLE "EstoreOrders" ADD COLUMN IF NOT EXISTS "ReturnStatus" integer NULL;
 
 -- Order items
 CREATE TABLE IF NOT EXISTS "EstoreOrderItems" (

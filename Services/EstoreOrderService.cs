@@ -10,9 +10,12 @@ namespace MagentaPress.Services;
 
 public interface IEstoreOrderService
 {
+    Task<MagentaPress.Dtos.Commerce.QuoteDto> QuoteAsync(string userId, string? pincode, string? country, string? currency, CancellationToken ct = default);
     Task<EstoreOrderDto> CheckoutAsync(string userId, string email, EstoreCheckoutRequest req, CancellationToken ct = default);
     Task<IReadOnlyList<EstoreOrderDto>> ListAsync(string userId, CancellationToken ct = default);
     Task<EstoreOrderDto> GetAsync(string userId, string orderId, CancellationToken ct = default);
+    Task<EstoreOrderDto> RequestCancellationAsync(string userId, string orderId, CancellationToken ct = default);
+    Task<EstoreOrderDto> RequestReturnAsync(string userId, string orderId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -142,6 +145,58 @@ public class EstoreOrderService : IEstoreOrderService
         return ToDto(order);
     }
 
+    public async Task<MagentaPress.Dtos.Commerce.QuoteDto> QuoteAsync(string userId, string? pincode, string? country, string? currency, CancellationToken ct = default)
+    {
+        var cart = await _db.EstoreCartItems.AsNoTracking()
+            .Where(c => c.UserId == userId)
+            .Join(_db.EstoreProducts, c => c.ProductId, p => p.Id, (c, p) => new { c.Quantity, Product = p })
+            .ToListAsync(ct);
+
+        var destCountry = string.IsNullOrWhiteSpace(country) ? "IN" : country!;
+        var cur = string.IsNullOrWhiteSpace(currency) ? CommerceRules.CurrencyForCountry(destCountry) : currency!;
+
+        var subtotal = cart.Where(c => c.Product.Status == ProductStatus.Published)
+            .Sum(c => CommerceRules.UnitPriceMinorFor(cur, c.Product.PriceMinor, c.Product.PriceMinorUsd) * c.Quantity);
+
+        var zone = await _zones.ResolveAsync(destCountry, cur, subtotal, ct);
+
+        return new MagentaPress.Dtos.Commerce.QuoteDto
+        {
+            SubtotalMinor = subtotal,
+            ShippingMinor = zone.ShippingMinor,
+            TotalMinor = subtotal + zone.ShippingMinor,
+            Currency = cur,
+            PincodeServiceable = zone.Serviceable,
+            DeliveryEstimate = zone.DeliveryEstimate ?? ""
+        };
+    }
+
+    public async Task<EstoreOrderDto> RequestCancellationAsync(string userId, string orderId, CancellationToken ct = default)
+    {
+        var order = await _db.EstoreOrders.Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId, ct)
+            ?? throw AppException.NotFound("Order not found.");
+        if (order.Status is OrderStatus.Shipped or OrderStatus.Delivered or OrderStatus.Cancelled)
+            throw AppException.Conflict("NOT_CANCELLABLE", "This order can no longer be cancelled.");
+        order.CancellationStatus = RequestStatus.Requested;
+        order.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        return ToDto(order);
+    }
+
+    public async Task<EstoreOrderDto> RequestReturnAsync(string userId, string orderId, CancellationToken ct = default)
+    {
+        var order = await _db.EstoreOrders.Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId, ct)
+            ?? throw AppException.NotFound("Order not found.");
+        if (order.Status != OrderStatus.Delivered)
+            throw AppException.Conflict("NOT_RETURNABLE", "Only delivered orders can be returned.");
+        order.ReturnStatus = RequestStatus.Requested;
+        order.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        return ToDto(order);
+    }
+
     // ---- helpers ----
 
     // The shared IPaymentProvider.ChargeAsync wants a Magenta Press Order; map the minimal fields it uses
@@ -186,6 +241,7 @@ public class EstoreOrderService : IEstoreOrderService
             Line2 = o.Address.Line2, City = o.Address.City, State = o.Address.State,
             Pincode = o.Address.Pincode, Country = o.Address.Country
         },
-        TrackingCode = o.TrackingCode, CreatedAt = o.CreatedAt
+        TrackingCode = o.TrackingCode, CancellationStatus = o.CancellationStatus, ReturnStatus = o.ReturnStatus,
+        CreatedAt = o.CreatedAt
     };
 }

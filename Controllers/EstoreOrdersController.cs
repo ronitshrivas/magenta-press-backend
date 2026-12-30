@@ -16,6 +16,12 @@ public class EstoreOrdersController : ControllerBase
     private readonly ICurrentUser _current;
     public EstoreOrdersController(IEstoreOrderService orders, ICurrentUser current) { _orders = orders; _current = current; }
 
+    /// <summary>Quote shipping + total for the current eStore cart and destination.</summary>
+    [HttpGet("checkout/quote")]
+    public async Task<ActionResult<MagentaPress.Dtos.Commerce.QuoteDto>> Quote(
+        [FromQuery] string? pincode, [FromQuery] string? country, [FromQuery] string? currency, CancellationToken ct)
+        => Ok(await _orders.QuoteAsync(_current.UserId, pincode, country, currency, ct));
+
     /// <summary>Place an eStore order from the current eStore cart.</summary>
     [HttpPost("checkout")]
     public async Task<ActionResult<EstoreOrderDto>> Checkout(EstoreCheckoutRequest req, CancellationToken ct)
@@ -30,4 +36,14 @@ public class EstoreOrdersController : ControllerBase
     [HttpGet("orders/{id}")]
     public async Task<ActionResult<EstoreOrderDto>> Get(string id, CancellationToken ct)
         => Ok(await _orders.GetAsync(_current.UserId, id, ct));
+
+    /// <summary>Request cancellation of an eStore order (before it ships).</summary>
+    [HttpPost("orders/{id}/cancel")]
+    public async Task<ActionResult<EstoreOrderDto>> Cancel(string id, CancellationToken ct)
+        => Ok(await _orders.RequestCancellationAsync(_current.UserId, id, ct));
+
+    /// <summary>Request a return for a delivered eStore order.</summary>
+    [HttpPost("orders/{id}/return")]
+    public async Task<ActionResult<EstoreOrderDto>> Return(string id, CancellationToken ct)
+        => Ok(await _orders.RequestReturnAsync(_current.UserId, id, ct));
 }
