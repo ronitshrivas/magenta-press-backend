@@ -15,7 +15,12 @@ public interface ICcavenueService
 {
     /// <summary>Build and encrypt the request string CCAvenue expects for a new transaction.
     /// Returns the hex-encoded ciphertext to POST as encRequest, plus the access code and action URL.</summary>
-    CcavenueInitiation BuildRequest(string orderId, int amountMajor, string currency, string redirectUrl, string cancelUrl, string? billingName, string? billingEmail);
+    /// <summary>
+    /// Build and encrypt the request string CCAvenue expects. <paramref name="amountMajor"/> is the
+    /// amount in major units already expressed in <paramref name="currency"/> (e.g. 175.00). The
+    /// caller is responsible for any currency conversion, since CCAvenue's account is INR-only.
+    /// </summary>
+    CcavenueInitiation BuildRequest(string orderId, decimal amountMajor, string currency, string redirectUrl, string cancelUrl, string? billingName, string? billingEmail);
 
     /// <summary>Decrypt a CCAvenue encResp (hex ciphertext) into its raw &amp;-separated response string.</summary>
     string Decrypt(string encResponseHex);
@@ -35,14 +40,18 @@ public class CcavenueService : ICcavenueService
 
     public CcavenueService(IOptions<CcavenueOptions> opt) => _opt = opt.Value;
 
-    public CcavenueInitiation BuildRequest(string orderId, int amountMajor, string currency,
+    public CcavenueInitiation BuildRequest(string orderId, decimal amountMajor, string currency,
         string redirectUrl, string cancelUrl, string? billingName, string? billingEmail)
     {
         if (string.IsNullOrWhiteSpace(_opt.MerchantId) || string.IsNullOrWhiteSpace(_opt.AccessCode) || string.IsNullOrWhiteSpace(_opt.WorkingKey))
             throw AppException.Validation("The CCAvenue gateway is not configured.");
 
-        // CCAvenue amount is a decimal string in major units (e.g. "67.00"). currency is the ISO code.
-        var amount = (amountMajor / 1m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        if (amountMajor <= 0m)
+            throw AppException.Validation("The payment amount must be greater than zero.");
+
+        // CCAvenue amount is a decimal string in major units (e.g. "67.00"), rounded to 2 dp.
+        var amount = decimal.Round(amountMajor, 2, MidpointRounding.AwayFromZero)
+            .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
 
         var sb = new StringBuilder();
         sb.Append("merchant_id=").Append(_opt.MerchantId);
@@ -151,4 +160,21 @@ public class CcavenueOptions
     public string SuccessPath { get; set; } = "/checkout/success";
     /// <summary>Frontend path for a failed/cancelled payment. The order id is appended as ?orderId=.</summary>
     public string FailurePath { get; set; } = "/checkout/failed";
+
+    // --- Foreign-currency handling ---
+    // CCAvenue's Indian merchant account processes INR only. International orders are priced in
+    // USD on this store, so before sending to CCAvenue the USD total is converted to INR using a
+    // live exchange rate (see ExchangeRateService). These settings tune that conversion.
+
+    /// <summary>How long (hours) to cache a fetched FX rate before refetching. Min 1. Default 6.</summary>
+    public int FxCacheHours { get; set; } = 6;
+
+    /// <summary>HTTP timeout (seconds) for the FX API call. Clamped 2..20. Default 8.</summary>
+    public int FxTimeoutSeconds { get; set; } = 8;
+
+    /// <summary>
+    /// Fallback INR-per-USD rate used only when the live FX API cannot be reached, so checkout
+    /// never fails because of the FX service. Keep this roughly current. Default 83.
+    /// </summary>
+    public decimal FxFallbackInrPerUsd { get; set; } = 83m;
 }

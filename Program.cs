@@ -203,6 +203,7 @@ builder.Services.AddHttpClient();
 // CCAvenue crypto/helper service — always registered because PaymentWebhookService depends on it
 // to decrypt callbacks; it only does real work when CCAvenue is the active provider.
 builder.Services.AddScoped<ICcavenueService, CcavenueService>();
+builder.Services.AddSingleton<IExchangeRateService, ExchangeRateService>();
 
 // Payment provider is selected by the "Payments:Provider" setting:
 //   "razorpay"  -> real gateway (async; confirmed by webhook)

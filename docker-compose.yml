@@ -85,6 +85,10 @@ services:
       Ccavenue__FrontendBaseUrl: ${CCAVENUE_FRONTEND_BASE_URL:-https://www.mybaato.com}
       Ccavenue__SuccessPath: ${CCAVENUE_SUCCESS_PATH:-/checkout/success}
       Ccavenue__FailurePath: ${CCAVENUE_FAILURE_PATH:-/checkout/failed}
+      # Foreign-currency -> INR conversion for international (USD) orders (CCAvenue is INR-only).
+      Ccavenue__FxCacheHours: ${CCAVENUE_FX_CACHE_HOURS:-6}
+      Ccavenue__FxTimeoutSeconds: ${CCAVENUE_FX_TIMEOUT_SECONDS:-8}
+      Ccavenue__FxFallbackInrPerUsd: ${CCAVENUE_FX_FALLBACK_INR_PER_USD:-83}
     ports:
       - "5005:8080"              # host:container — reverse-proxy or firewall in front of this
     volumes:

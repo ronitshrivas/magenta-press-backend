@@ -21,6 +21,7 @@ public class PaymentsController : ControllerBase
     private readonly IPaymentWebhookService _webhooks;
     private readonly PaymentOptions _options;
     private readonly ICcavenueService _ccavenue;
+    private readonly IExchangeRateService _fx;
     private readonly CcavenueOptions _ccOptions;
     private readonly AppDbContext _db;
     private readonly ILogger<PaymentsController> _log;
@@ -29,6 +30,7 @@ public class PaymentsController : ControllerBase
         IPaymentWebhookService webhooks,
         IOptions<PaymentOptions> options,
         ICcavenueService ccavenue,
+        IExchangeRateService fx,
         IOptions<CcavenueOptions> ccOptions,
         AppDbContext db,
         ILogger<PaymentsController> log)
@@ -36,6 +38,7 @@ public class PaymentsController : ControllerBase
         _webhooks = webhooks;
         _options = options.Value;
         _ccavenue = ccavenue;
+        _fx = fx;
         _ccOptions = ccOptions.Value;
         _db = db;
         _log = log;
@@ -116,10 +119,13 @@ public class PaymentsController : ControllerBase
             : $"{Request.Scheme}://{Request.Host}/api/payments/ccavenue/callback";
         var cancelUrl = !string.IsNullOrWhiteSpace(_ccOptions.CancelUrl) ? _ccOptions.CancelUrl : redirectUrl;
 
+        // CCAvenue processes INR only. Convert any non-INR total to INR at a live rate before sending.
+        var amountInr = await ToInrMajorAsync(order.TotalMinor, order.Currency, ct);
+
         var init = _ccavenue.BuildRequest(
             orderId: order.Id,
-            amountMajor: order.TotalMinor / 100,                      // minor (paise/cents) -> major units
-            currency: order.Currency,
+            amountMajor: amountInr,
+            currency: "INR",
             redirectUrl: redirectUrl,
             cancelUrl: cancelUrl,
             billingName: order.Address?.FullName,
@@ -154,10 +160,12 @@ public class PaymentsController : ControllerBase
             : $"{Request.Scheme}://{Request.Host}/api/payments/ccavenue/callback";
         var cancelUrl = !string.IsNullOrWhiteSpace(_ccOptions.CancelUrl) ? _ccOptions.CancelUrl : redirectUrl;
 
+        var amountInr = await ToInrMajorAsync(order.TotalMinor, order.Currency, ct);
+
         var init = _ccavenue.BuildRequest(
             orderId: order.Id,
-            amountMajor: order.TotalMinor / 100,
-            currency: order.Currency,
+            amountMajor: amountInr,
+            currency: "INR",
             redirectUrl: redirectUrl,
             cancelUrl: cancelUrl,
             billingName: order.Address?.FullName,
@@ -193,5 +201,23 @@ public class PaymentsController : ControllerBase
         var sep = path.Contains('?') ? "&" : "?";
         var orderQuery = string.IsNullOrEmpty(result.OrderId) ? "" : $"{sep}orderId={Uri.EscapeDataString(result.OrderId)}";
         return Redirect($"{frontBase}{path}{orderQuery}");
+    }
+
+    /// <summary>
+    /// Convert an order total (in minor units of <paramref name="currency"/>) into a major-unit
+    /// INR amount suitable for CCAvenue, whose Indian account only processes INR. For INR orders
+    /// this is simply TotalMinor/100. For a foreign currency (USD here) it fetches a live INR rate
+    /// and multiplies; on FX failure the service returns a configured fallback rate so checkout
+    /// never breaks. The customer is charged this INR amount; their bank converts it to their own
+    /// currency on their statement.
+    /// </summary>
+    private async Task<decimal> ToInrMajorAsync(int totalMinor, string currency, CancellationToken ct)
+    {
+        var major = totalMinor / 100m; // preserves paise/cents (no integer truncation)
+        if (string.IsNullOrWhiteSpace(currency) || string.Equals(currency, "INR", StringComparison.OrdinalIgnoreCase))
+            return major;
+
+        var inrPerUnit = await _fx.GetInrRateAsync(currency, ct);
+        return major * inrPerUnit;
     }
 }
