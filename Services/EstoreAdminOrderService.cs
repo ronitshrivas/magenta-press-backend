@@ -127,11 +127,11 @@ public class EstoreAdminOrderService : IEstoreAdminOrderService
                 .FirstOrDefaultAsync(o => o.Id == id, ct)
                 ?? throw AppException.NotFound("Order not found.");
 
-            // Protect financial history: never hard-delete a paid order.
-            if (order.PaymentStatus == PaymentStatus.Succeeded)
+            // Protect financial history: never hard-delete an order where money changed hands.
+            if (order.PaymentStatus == PaymentStatus.Succeeded || order.PaymentStatus == PaymentStatus.Refunded)
             {
                 throw AppException.Conflict("ORDER_PAID",
-                    "This order has been paid and cannot be deleted. Cancel it instead.");
+                    "This order involved a payment and cannot be deleted. Cancel it instead.");
             }
 
             // Return any reserved stock so it isn't silently lost.
