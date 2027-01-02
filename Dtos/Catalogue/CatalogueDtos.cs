@@ -13,6 +13,7 @@ public class BookSummaryDto
     public string Language { get; set; } = string.Empty;
     public string Image { get; set; } = string.Empty;
     public string BackImage { get; set; } = string.Empty;
+    public string SpineImage { get; set; } = string.Empty;
     public decimal Price { get; set; }
     public int PriceMinor { get; set; }
     // Optional USD price (null when not set; USD orders then fall back to the INR price).

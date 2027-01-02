@@ -53,4 +53,10 @@ public class AdminProductsController : ControllerBase
         var log = await _products.AdjustInventoryAsync(_current.UserId, req, ct);
         return Ok(new { log.BookId, log.Delta, log.Reason, log.CreatedAt });
     }
+
+    /// <summary>Upload a spine photo (multipart/form-data, field "file") and attach it to the book.</summary>
+    [HttpPost("{id}/spine")]
+    [RequestSizeLimit(6 * 1024 * 1024)] // a little above the upload service's 5 MB cap
+    public async Task<ActionResult<BookDetailDto>> UploadSpine(string id, IFormFile file, CancellationToken ct)
+        => Ok(await _products.SetSpineImageAsync(_current.UserId, id, file, ct));
 }

@@ -135,6 +135,7 @@ public class CatalogueService : ICatalogueService
             Id = b.Id, Slug = b.Slug, Title = b.Title, Author = b.Author,
             ShortDescription = b.ShortDescription, Language = b.Language, Image = b.Image,
             BackImage = b.BackImage,
+            SpineImage = b.SpineImage,
             Price = price, PriceMinor = priceMinor, Currency = cur, CurrencySymbol = symbol,
             Availability = b.Availability, Stock = b.Stock, TrackInventory = b.TrackInventory,
             Category = b.CategoryId, Series = b.Series, Featured = b.Featured, Type = b.Type
@@ -149,6 +150,7 @@ public class CatalogueService : ICatalogueService
             Id = b.Id, Slug = b.Slug, Title = b.Title, Author = b.Author,
             ShortDescription = b.ShortDescription, Language = b.Language, Image = b.Image,
             BackImage = b.BackImage,
+            SpineImage = b.SpineImage,
             Price = price, PriceMinor = priceMinor, Currency = cur, CurrencySymbol = symbol,
             Availability = b.Availability, Stock = b.Stock, TrackInventory = b.TrackInventory,
             Category = b.CategoryId, Series = b.Series, Featured = b.Featured, Type = b.Type,

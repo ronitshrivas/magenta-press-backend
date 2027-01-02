@@ -66,6 +66,7 @@ public class Book
     public List<string> SourceImages { get; set; } = new();
     public string Image { get; set; } = string.Empty;        // front / primary cover
     public string BackImage { get; set; } = string.Empty;    // back cover / back face
+    public string SpineImage { get; set; } = string.Empty;   // spine (narrow shelf-facing side)
     public List<string> Images { get; set; } = new();
 
     public List<Edition> Editions { get; set; } = new();

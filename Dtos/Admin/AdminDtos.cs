@@ -43,6 +43,7 @@ public class AdminBookUpsertRequest
     public List<string> SourceImages { get; set; } = new();
     [MaxLength(2048)] public string Image { get; set; } = string.Empty;
     [MaxLength(2048)] public string BackImage { get; set; } = string.Empty;
+    [MaxLength(2048)] public string SpineImage { get; set; } = string.Empty;
     public List<string> Images { get; set; } = new();
     public ProductStatus Status { get; set; } = ProductStatus.Published;
     public bool Featured { get; set; }

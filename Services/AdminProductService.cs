@@ -16,6 +16,9 @@ public interface IAdminProductService
     Task<BookDetailDto> UpsertAsync(string actor, AdminBookUpsertRequest req, CancellationToken ct = default);
     Task UnpublishAsync(string actor, string id, CancellationToken ct = default); // soft delete
     Task<InventoryLog> AdjustInventoryAsync(string actor, InventoryAdjustRequest req, CancellationToken ct = default);
+
+    /// <summary>Upload a spine photo for a book and save its URL on the book. Returns the updated book.</summary>
+    Task<BookDetailDto> SetSpineImageAsync(string actor, string id, Microsoft.AspNetCore.Http.IFormFile file, CancellationToken ct = default);
 }
 
 /// <summary>Admin product CRUD and inventory adjustments. Deletes are soft (status = deleted).</summary>
@@ -23,7 +26,8 @@ public class AdminProductService : IAdminProductService
 {
     private readonly AppDbContext _db;
     private readonly IAuditService _audit;
-    public AdminProductService(AppDbContext db, IAuditService audit) { _db = db; _audit = audit; }
+    private readonly IUploadService _uploads;
+    public AdminProductService(AppDbContext db, IAuditService audit, IUploadService uploads) { _db = db; _audit = audit; _uploads = uploads; }
 
     public async Task<PagedResult<BookDetailDto>> ListAsync(int page, int pageSize, string? q, string? status, CancellationToken ct = default)
     {
@@ -85,7 +89,7 @@ public class AdminProductService : IAdminProductService
         book.Mrp = req.Mrp; book.Sku = req.Sku;
         book.ProductCode = req.ProductCode; book.Availability = req.Availability; book.Stock = req.Stock;
         book.TrackInventory = req.TrackInventory; book.ShippingNote = req.ShippingNote;
-        book.SourceImages = req.SourceImages; book.Image = req.Image; book.BackImage = req.BackImage; book.Images = req.Images;
+        book.SourceImages = req.SourceImages; book.Image = req.Image; book.BackImage = req.BackImage; book.SpineImage = req.SpineImage; book.Images = req.Images;
         book.Status = req.Status; book.Featured = req.Featured; book.SearchText = req.SearchText;
         book.SourceUrl = req.SourceUrl; book.DigitalStoragePath = req.DigitalStoragePath;
         book.UpdatedAt = DateTime.UtcNow;
@@ -131,7 +135,7 @@ public class AdminProductService : IAdminProductService
     private static BookDetailDto Map(Book b) => new()
     {
         Id = b.Id, Slug = b.Slug, Title = b.Title, Author = b.Author, ShortDescription = b.ShortDescription,
-        Language = b.Language, Image = b.Image, BackImage = b.BackImage, Price = b.Price, PriceMinor = b.PriceMinor,
+        Language = b.Language, Image = b.Image, BackImage = b.BackImage, SpineImage = b.SpineImage, Price = b.Price, PriceMinor = b.PriceMinor,
         PriceUsd = b.PriceUsd, PriceMinorUsd = b.PriceMinorUsd, Currency = b.Currency,
         Availability = b.Availability, Stock = b.Stock, TrackInventory = b.TrackInventory, Category = b.CategoryId,
         Series = b.Series, Featured = b.Featured, Type = b.Type, Description = b.Description, Publisher = b.Publisher,
@@ -140,4 +144,18 @@ public class AdminProductService : IAdminProductService
         Sku = b.Sku, ProductCode = b.ProductCode, ShippingNote = b.ShippingNote, Images = b.Images,
         Editions = b.Editions.Select(e => new EditionDto { Id = e.EditionKey, Slug = e.Slug, Title = e.Title, Language = e.Language }).ToList()
     };
+
+    public async Task<BookDetailDto> SetSpineImageAsync(string actor, string id, Microsoft.AspNetCore.Http.IFormFile file, CancellationToken ct = default)
+    {
+        var book = await _db.Books.Include(b => b.Editions).FirstOrDefaultAsync(b => b.Id == id, ct)
+            ?? throw AppException.NotFound("Product not found.");
+
+        var upload = await _uploads.SaveImageAsync(file, ct);
+        book.SpineImage = upload.Url;
+        book.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.WriteAsync(actor, "product.spine.uploaded", $"products/{book.Id}", new { book.Id, book.SpineImage });
+        return Map(book);
+    }
 }
