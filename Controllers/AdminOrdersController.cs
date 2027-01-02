@@ -31,4 +31,12 @@ public class AdminOrdersController : ControllerBase
     [HttpPatch("{id}")]
     public async Task<ActionResult<OrderDto>> Patch(string id, AdminOrderPatchRequest patch, CancellationToken ct)
         => Ok(await _orders.PatchAsync(_current.UserId, id, patch, ct));
+
+    /// <summary>Permanently delete an order. Refused if the order has been paid (cancel it instead).</summary>
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+    {
+        await _orders.DeleteAsync(_current.UserId, id, ct);
+        return NoContent();
+    }
 }

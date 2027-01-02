@@ -36,4 +36,12 @@ public class EstoreAdminOrdersController : ControllerBase
     [HttpPatch("{id}")]
     public async Task<ActionResult<EstoreOrderDto>> Patch(string id, EstoreAdminOrderPatchRequest patch, CancellationToken ct)
         => Ok(await _orders.PatchAsync(_current.Email, id, patch, ct));
+
+    /// <summary>Permanently delete an eStore order. Refused if the order has been paid (cancel it instead).</summary>
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+    {
+        await _orders.DeleteAsync(_current.Email, id, ct);
+        return NoContent();
+    }
 }

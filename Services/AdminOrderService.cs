@@ -15,6 +15,13 @@ public interface IAdminOrderService
     Task<IReadOnlyList<OrderDto>> ListAsync(string? status, int limit, CancellationToken ct = default);
     Task<OrderDto> GetAsync(string id, CancellationToken ct = default);
     Task<OrderDto> PatchAsync(string actor, string id, AdminOrderPatchRequest patch, CancellationToken ct = default);
+
+    /// <summary>
+    /// Permanently delete an order and its child rows (items, status history, adjustments,
+    /// payments, refunds cascade). Refused for orders that have been paid, so financial history
+    /// is never lost. Restores any reserved stock before deleting.
+    /// </summary>
+    Task DeleteAsync(string actor, string id, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -168,4 +175,48 @@ public class AdminOrderService : IAdminOrderService
 
     private static string Pascal(string v) => string.IsNullOrEmpty(v) ? v :
         string.Concat(v.Split('_', '-').Select(p => p.Length == 0 ? p : char.ToUpper(p[0]) + p[1..]));
+
+    public async Task DeleteAsync(string actor, string id, CancellationToken ct = default)
+    {
+        var strategy = _db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+            var order = await _db.Orders
+                .Include(o => o.Items)
+                .Include(o => o.Payments)
+                .Include(o => o.Refunds)
+                .FirstOrDefaultAsync(o => o.Id == id, ct)
+                ?? throw AppException.NotFound("Order not found.");
+
+            // Protect financial history: never hard-delete an order that carries money records.
+            if (order.PaymentStatus == PaymentStatus.Succeeded
+                || order.Payments.Count > 0
+                || order.Refunds.Count > 0)
+            {
+                throw AppException.Conflict("ORDER_PAID",
+                    "This order has payment records and cannot be deleted. Cancel it instead.");
+            }
+
+            // Return any stock that was reserved for this order so it isn't silently lost.
+            if (order.InventoryReserved)
+            {
+                foreach (var item in order.Items)
+                {
+                    var book = await _db.Books.FirstOrDefaultAsync(b => b.Id == item.BookId, ct);
+                    if (book is { TrackInventory: true })
+                        book.Stock = (book.Stock ?? 0) + item.Quantity;
+                }
+            }
+
+            _db.Orders.Remove(order); // children cascade (items, status history, adjustments, payments, refunds)
+            await _db.SaveChangesAsync(ct);
+
+            await _audit.WriteAsync(actor, "order.deleted", $"orders/{order.Id}",
+                new { order.Id, order.Email, order.TotalMinor, order.Currency, order.Status });
+
+            await tx.CommitAsync(ct);
+        });
+    }
 }
